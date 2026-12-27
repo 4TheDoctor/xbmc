@@ -181,7 +181,7 @@ int main(int argc, char* argv[])
         if (!appDirectory.IsValid())
             return ExitRequest(EXIT_FAILURE);
         // Activate these modules in the original title sandbox.
-        KODI::PLATFORM::PS5::CVideoDec2::LoadModule();
+        KODI::PLATFORM::PS5::CVideoDec2::PrepareInSandbox();
         KODI::PLATFORM::PS5::CPS5ImeDialog::Preload();
         PreloadPS5UsbStorage();
         if (!OpenSandbox(config))

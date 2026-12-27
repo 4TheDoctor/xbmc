@@ -153,6 +153,51 @@ std::string Hex(const char* what, int32_t rc)
   return buf;
 }
 
+// Made by PrepareInSandbox and kept for the life of the process: with full
+// access (seen with nexHEN on 14.42) a new compute queue is refused with
+// 0x811d0111 and H.264/HEVC memory queries with 0x811d0200. VP9 has its own
+// queue because it can be refused on one that ran another codec.
+void* g_startupQueue = nullptr;
+void* g_startupQueueVp9 = nullptr;
+
+struct StartupQuery
+{
+  sceVideodec2DecoderConfig config;
+  sceVideodec2DecoderMemory memory;
+};
+std::vector<StartupQuery> g_startupQueries; // written before any decoder thread exists
+
+// The decoder's memory requirements; if the query is refused, the answer from
+// start-up for the same configuration (at the same or the next higher level).
+int32_t QueryDecoderMemory(sceVideodec2DecoderConfig& config, sceVideodec2DecoderMemory& memory)
+{
+  memory = {};
+  memory.size = sizeof(memory);
+  const int32_t rc = sceVideodec2QueryDecoderMemoryInfo(&config, &memory);
+  if (rc == 0)
+    return rc;
+  const StartupQuery* best = nullptr;
+  for (const StartupQuery& query : g_startupQueries)
+  {
+    const sceVideodec2DecoderConfig& known = query.config;
+    if (known.codecType == config.codecType && known.profile == config.profile &&
+        known.maxWidth == config.maxWidth && known.maxHeight == config.maxHeight &&
+        known.maxDpbFrames == config.maxDpbFrames &&
+        known.pipelineDepth == config.pipelineDepth &&
+        known.optimizeProgressive == config.optimizeProgressive &&
+        known.maxLevel >= config.maxLevel &&
+        (!best || known.maxLevel < best->config.maxLevel))
+      best = &query;
+  }
+  if (!best)
+    return rc;
+  Log("[kodi-ps5] videodec2: memory query refused (0x%x), using the start-up answer (level %u)\n",
+      static_cast<unsigned>(rc), best->config.maxLevel);
+  config.maxLevel = best->config.maxLevel;
+  memory = best->memory;
+  return 0;
+}
+
 } // namespace
 
 namespace KODI::PLATFORM::PS5
@@ -330,6 +375,90 @@ int32_t CVideoDec2::LoadModule()
   return result;
 }
 
+bool CVideoDec2::CreateComputeQueue(DirectMemory& memory, void*& queue, std::string& error)
+{
+  sceVideodec2ComputeMemory compute{};
+  compute.size = sizeof(compute);
+  int32_t rc = sceVideodec2QueryComputeMemoryInfo(&compute);
+  if (rc != 0)
+  {
+    error = Hex("sceVideodec2QueryComputeMemoryInfo", rc);
+    return false;
+  }
+  if (!AllocateDirect(Align16k(compute.cpuGpuSize), kProtCpuGpu, memory, error))
+    return false;
+  compute.cpuGpu = memory.address;
+  compute.cpuGpuSize = memory.size;
+  sceVideodec2ComputeConfig computeConfig{};
+  computeConfig.size = sizeof(computeConfig);
+  rc = sceVideodec2AllocateComputeQueue(&computeConfig, &compute, &queue);
+  if (rc != 0)
+  {
+    queue = nullptr;
+    FreeDirect(memory);
+    error = Hex("sceVideodec2AllocateComputeQueue", rc);
+    return false;
+  }
+  return true;
+}
+
+void CVideoDec2::PrepareInSandbox()
+{
+  if (LoadModule() < 0 || g_startupQueue)
+    return;
+  static DirectMemory queueMemory;
+  static DirectMemory queueMemoryVp9;
+  std::string error;
+  if (!CreateComputeQueue(queueMemory, g_startupQueue, error))
+  {
+    Log("[kodi-ps5] videodec2: no start-up compute queue: %s\n", error.c_str());
+    return;
+  }
+  if (!CreateComputeQueue(queueMemoryVp9, g_startupQueueVp9, error))
+    Log("[kodi-ps5] videodec2: no start-up compute queue for VP9: %s\n", error.c_str());
+
+  // The configurations Open asks for: default and highest level per size
+  struct Variant
+  {
+    uint32_t codec, profile, level;
+    bool uhd;
+  };
+  static constexpr Variant variants[] = {
+      {kCodecH264, 100, 51, false}, {kCodecH264, 100, 52, false}, {kCodecH264, 100, 52, true},
+      {kCodecHEVC, 1, 123, false},  {kCodecHEVC, 1, 156, false},  {kCodecHEVC, 1, 153, true},
+      {kCodecHEVC, 1, 156, true},   {kCodecHEVC, 2, 123, false},  {kCodecHEVC, 2, 156, false},
+      {kCodecHEVC, 2, 153, true},   {kCodecHEVC, 2, 156, true},
+  };
+  unsigned asked = 0;
+  for (const Variant& variant : variants)
+  {
+    for (const uint32_t progressive : {1u, 0u})
+    {
+      StartupQuery query{};
+      query.config.size = sizeof(query.config);
+      query.config.resourceType = 1;
+      query.config.codecType = variant.codec;
+      query.config.profile = variant.profile;
+      query.config.maxLevel = variant.level;
+      query.config.maxWidth = variant.uhd ? 3840 : 1920;
+      query.config.maxHeight = variant.uhd ? 2176 : 1088;
+      query.config.maxDpbFrames = 16;
+      query.config.pipelineDepth = 1;
+      query.config.computeQueue = reinterpret_cast<uint64_t>(g_startupQueue);
+      query.config.cpuAffinity = 0x3f;
+      query.config.cpuPriority = 700;
+      query.config.optimizeProgressive = progressive;
+      query.memory.size = sizeof(query.memory);
+      ++asked;
+      if (sceVideodec2QueryDecoderMemoryInfo(&query.config, &query.memory) == 0)
+        g_startupQueries.push_back(query);
+    }
+  }
+  Log("[kodi-ps5] videodec2: prepared in the sandbox: compute queue ready, VP9 queue %s, "
+      "%zu of %u memory queries answered\n",
+      g_startupQueueVp9 ? "ready" : "missing", g_startupQueries.size(), asked);
+}
+
 bool CVideoDec2::Open(VideoDec2Codec codec, int width, int height, std::string& error,
                      bool interlaced, int streamLevel)
 {
@@ -363,27 +492,10 @@ bool CVideoDec2::Open(VideoDec2Codec codec, int width, int height, std::string& 
   m_moduleLoaded = true;
 
   // compute queue the decoder runs its GPU work on
-  sceVideodec2ComputeMemory compute{};
-  compute.size = sizeof(compute);
-  rc = sceVideodec2QueryComputeMemoryInfo(&compute);
-  if (rc != 0)
-  {
-    error = Hex("sceVideodec2QueryComputeMemoryInfo", rc);
+  m_computeQueue = vp9 ? g_startupQueueVp9 : g_startupQueue;
+  m_ownsComputeQueue = !m_computeQueue;
+  if (m_ownsComputeQueue && !CreateComputeQueue(m_computeMemory, m_computeQueue, error))
     return false;
-  }
-  if (!AllocateDirect(Align16k(compute.cpuGpuSize), kProtCpuGpu, m_computeMemory, error))
-    return false;
-  compute.cpuGpu = m_computeMemory.address;
-  compute.cpuGpuSize = m_computeMemory.size;
-  sceVideodec2ComputeConfig computeConfig{};
-  computeConfig.size = sizeof(computeConfig);
-  rc = sceVideodec2AllocateComputeQueue(&computeConfig, &compute, &m_computeQueue);
-  if (rc != 0)
-  {
-    m_computeQueue = nullptr;
-    error = Hex("sceVideodec2AllocateComputeQueue", rc);
-    return false;
-  }
 
   // decoder: sized for 1080p or 2160p streams, with a full-size DPB for files
   sceVideodec2DecoderConfig config{};
@@ -437,16 +549,13 @@ bool CVideoDec2::Open(VideoDec2Codec codec, int width, int height, std::string& 
     config.maxLevel = std::min<uint32_t>(static_cast<uint32_t>(streamLevel), h264 ? 52u : 156u);
 
   sceVideodec2DecoderMemory memory{};
-  memory.size = sizeof(memory);
-  rc = sceVideodec2QueryDecoderMemoryInfo(&config, &memory);
+  rc = QueryDecoderMemory(config, memory);
   if (rc != 0 && !vp9 && config.maxLevel != defaultLevel)
   {
     Log("[kodi-ps5] videodec2: level %u refused (0x%x), using the default level %u\n",
         config.maxLevel, static_cast<unsigned>(rc), defaultLevel);
     config.maxLevel = defaultLevel;
-    memory = {};
-    memory.size = sizeof(memory);
-    rc = sceVideodec2QueryDecoderMemoryInfo(&config, &memory);
+    rc = QueryDecoderMemory(config, memory);
   }
   if (rc != 0 && vp9)
   {
@@ -460,9 +569,7 @@ bool CVideoDec2::Open(VideoDec2Codec codec, int width, int height, std::string& 
       {
         config.maxLevel = level;
         config.maxDpbFrames = dpb;
-        memory = {};
-        memory.size = sizeof(memory);
-        rc = sceVideodec2QueryDecoderMemoryInfo(&config, &memory);
+        rc = QueryDecoderMemory(config, memory);
         if (rc == 0)
           break;
       }
@@ -603,7 +710,7 @@ void CVideoDec2::Close()
         static_cast<unsigned long long>(m_instance), static_cast<unsigned>(rc), elapsed());
   }
   m_decoder = nullptr;
-  if (m_computeQueue)
+  if (m_computeQueue && m_ownsComputeQueue)
   {
     const int32_t rc = sceVideodec2ReleaseComputeQueue(m_computeQueue);
     Log("[ps5vdec] decoder %llu: compute queue released (%#x, %lld ms)\n",

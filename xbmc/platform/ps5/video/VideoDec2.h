@@ -72,6 +72,12 @@ public:
   // the sandbox is opened); negative on failure.
   static int32_t LoadModule();
 
+  // Loads the module and prepares what the decoder library refuses once the
+  // process has full access: the compute queues and the memory requirements of
+  // the H.264/HEVC configurations. Call once at start-up, before the sandbox
+  // is opened. On failure Open falls back to asking for them itself.
+  static void PrepareInSandbox();
+
   // Pooled mode (zero-copy video): a frame returned as a picture stays out of
   // the decoder's reach until ReleaseFrame. Set before Open.
   void SetPooled(bool pooled) { m_pooled = pooled; }
@@ -125,6 +131,7 @@ private:
   };
   static bool AllocateDirect(size_t size, int protection, DirectMemory& out, std::string& error);
   static void FreeDirect(DirectMemory& mem);
+  static bool CreateComputeQueue(DirectMemory& memory, void*& queue, std::string& error);
   bool ToPicture(const void* output, VideoDec2Picture* picture);
   void LogPlaneBoundary(const uint8_t* buf,
                         uint32_t rowBytes,
@@ -137,6 +144,7 @@ private:
 
   bool m_moduleLoaded = false;
   void* m_computeQueue = nullptr;
+  bool m_ownsComputeQueue = false; // false: one of the queues made at start-up
   void* m_decoder = nullptr;
   DirectMemory m_computeMemory;
   DirectMemory m_gpuMemory;
