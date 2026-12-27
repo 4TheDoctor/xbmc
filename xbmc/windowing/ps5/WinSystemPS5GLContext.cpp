@@ -549,6 +549,7 @@ void CWinSystemPS5GLContext::PresentRender(bool rendered, bool videoLayer)
       if (m_videoOutLogged)
       {
         EnsureSystemMode();
+        KODI::PLATFORM::PS5::IsDisplayHdr(); // logs whether the link runs in SDR or HDR
         ApplySystemRefreshRate(KODI::PLATFORM::PS5::QueryRefreshRate());
         DetectOutputModes();
         unsigned sysWidth = 0, sysHeight = 0;
