@@ -58,6 +58,13 @@ set(ARCH x86_64-ps5)
 set(CPU x86_64)
 set(NEON False)
 
+# FindSSE asks the build host what its CPU supports, which says nothing about
+# the console. Its CPU is fixed (Zen 2), so enable the SSE code paths that
+# Kodi turns on by default wherever they are detected.
+foreach(_sse SSE SSE2 SSE3 SSSE3 SSE4_1)
+  set(ENABLE_${_sse} ON CACHE BOOL "Enable ${_sse}")
+endforeach()
+
 # Nothing we build here runs on the WSL/Linux host.
 set(HOST_CAN_EXECUTE_TARGET FALSE)
 # OFF: prefer the pacbrew-repo libraries already in the sysroot (Kodi's
