@@ -37,7 +37,7 @@ class PythonDiscoveryTest(unittest.TestCase):
             "set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE ONLY)\n"
             "set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)\n"
             "set(CMAKE_FIND_ROOT_PATH_MODE_PACKAGE ONLY)\n")
-        for name in SDK_CHECK.REQUIRED:
+        for name in SDK_CHECK.required_files(SDK_CHECK.inputs()):
             path = self.sdk / name
             if not path.exists():
                 path.parent.mkdir(parents=True, exist_ok=True)
