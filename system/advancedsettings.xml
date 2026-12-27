@@ -7,4 +7,9 @@
          tries IPv6 first and waits for it before every HTTPS connection. -->
     <disableipv6>true</disableipv6>
   </network>
+  <gui>
+    <!-- Longest wait per frame for add-on calls while no video plays, in ms
+         (2-80). Kodi's own 80 ms drops several menu frames at a time. -->
+    <externalcallwait>10</externalcallwait>
+  </gui>
 </advancedsettings>

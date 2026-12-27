@@ -1595,10 +1595,11 @@ void CApplication::FrameMove(bool processEvents, bool processGUI)
       m_frameMoveGuard.unlock();
 
       // Calculate a window size between 2 and 10ms, 4 continuous requests let the window grow by 1ms
-      // When not playing video we allow it to increase to 80ms
+      // When not playing video we allow it to increase to 80ms by default (<externalcallwait>)
       unsigned int max_sleep = 10;
       if (!appPlayer->IsPlayingVideo() || appPlayer->IsPausedPlayback())
-        max_sleep = 80;
+        max_sleep =
+            CServiceBroker::GetSettingsComponent()->GetAdvancedSettings()->m_guiExternalCallWait;
       unsigned int sleepTime = std::max(static_cast<unsigned int>(2), std::min(m_ProcessedExternalCalls >> 2, max_sleep));
       KODI::TIME::Sleep(std::chrono::milliseconds(sleepTime));
       m_frameMoveGuard.lock();
