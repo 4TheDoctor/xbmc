@@ -111,6 +111,37 @@ jobs:
       - name: Prepare native runtime
         run: tools/buildsteps/ps5/prepare-xbmc 2>&1 | tee build/ci-logs/prepare-xbmc.log
 
+      # Saved before Kodi is compiled, so a later failure does not cost the toolchain.
+      - name: Archive toolchain
+        id: archive
+        if: ${{ success() && steps.toolchain.outputs.cache-hit != 'true' }}
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          mkdir -p "$(dirname "$TOOLCHAIN_ARCHIVE")"
+          paths=()
+          for path in opt/ps5-payload-sdk opt/ps5-opengl-gl46 var/lib/pacman \
+                      "${WORK#/}" "${GITHUB_WORKSPACE#/}/build/ps5-native" \
+                      "${GITHUB_WORKSPACE#/}/tools/depends/xbmc-depends"; do
+            if [[ -e "/$path" ]]; then paths+=("$path"); else echo "not present: /$path"; fi
+          done
+          {
+            ( cd / && sudo du -sh "${paths[@]}" )
+            sudo tar -C / -cpf - "${paths[@]}" | zstd -T0 -6 -q -o "$TOOLCHAIN_ARCHIVE"
+            ls -l "$TOOLCHAIN_ARCHIVE"
+          } 2>&1 | tee build/ci-logs/toolchain-archive.log
+
+      - name: Save toolchain cache
+        if: ${{ success() && steps.archive.outcome == 'success' }}
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /home/runner/ps5-toolchain
+          key: ${{ steps.toolchain.outputs.cache-primary-key }}
+
+      - name: Remove toolchain archive
+        run: rm -f "$TOOLCHAIN_ARCHIVE"
+
       - name: Configure Kodi
         run: tools/buildsteps/ps5/configure-xbmc 2>&1 | tee build/ci-logs/configure-xbmc.log
 
@@ -155,46 +186,18 @@ jobs:
           retention-days: 7
           compression-level: 0
 
-      # After the package upload, so a cache problem cannot cost the build.
       - name: Show compiler cache statistics
         if: ${{ always() }}
         continue-on-error: true
         run: ccache --show-stats 2>&1 | tee build/ci-logs/ccache.log
 
       - name: Save compiler cache
-        if: ${{ success() }}
+        if: ${{ !cancelled() }}
         continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: /home/runner/ps5-ccache
           key: ${{ steps.ccache.outputs.cache-primary-key }}
-
-      - name: Archive toolchain
-        id: archive
-        if: ${{ success() && steps.toolchain.outputs.cache-hit != 'true' }}
-        continue-on-error: true
-        run: |
-          set -o pipefail
-          mkdir -p "$(dirname "$TOOLCHAIN_ARCHIVE")"
-          paths=()
-          for path in opt/ps5-payload-sdk opt/ps5-opengl-gl46 var/lib/pacman \
-                      "${WORK#/}" "${GITHUB_WORKSPACE#/}/build/ps5-native" \
-                      "${GITHUB_WORKSPACE#/}/tools/depends/xbmc-depends"; do
-            if [[ -e "/$path" ]]; then paths+=("$path"); else echo "not present: /$path"; fi
-          done
-          {
-            ( cd / && sudo du -sh "${paths[@]}" )
-            sudo tar -C / -cpf - "${paths[@]}" | zstd -T0 -6 -q -o "$TOOLCHAIN_ARCHIVE"
-            ls -l "$TOOLCHAIN_ARCHIVE"
-          } 2>&1 | tee build/ci-logs/toolchain-archive.log
-
-      - name: Save toolchain cache
-        if: ${{ success() && steps.archive.outcome == 'success' }}
-        continue-on-error: true
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: /home/runner/ps5-toolchain
-          key: ${{ steps.toolchain.outputs.cache-primary-key }}
 
       - name: Record final disk usage
         if: ${{ always() }}
@@ -210,6 +213,7 @@ jobs:
           path: |
             build/ci-logs/*.log
             build/ps5-external/ps5-opengl-build.log
+            build/ps5-native/stages/**/*.log
             build/ps5-release/CMakeFiles/CMakeConfigureLog.yaml
             build/ps5-release/CMakeFiles/CMakeError.log
             build/ps5-release/CMakeFiles/CMakeOutput.log

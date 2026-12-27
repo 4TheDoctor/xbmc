@@ -3,10 +3,10 @@ set -e
 . "$(dirname "$0")/environment"
 python3 "$WORKSPACE/tools/ps5/scripts/check-sdk.py" --sdk "$PS5_PAYLOAD_SDK"
 cd "$WORKSPACE/tools/depends"
-# tools/depends defaults to a debug build (-Og). The console's CPU is fixed
-# (Zen 2), so optimise the libraries and Python for it; target flags come last
-# and override the default. PS5_TARGET_CFLAGS= restores the default.
+# tools/depends defaults to a debug build (-Og); target flags come last and
+# override that. No -march: the compiler's PS5 target already means znver2.
+# PS5_TARGET_CFLAGS= restores the default.
 exec ./configure --host="$BUILD_HOST" --with-platform=ps5 \
-  --with-target-cflags="${PS5_TARGET_CFLAGS--O2 -march=x86-64-v3 -mtune=znver2}" \
+  --with-target-cflags="${PS5_TARGET_CFLAGS--O2}" \
   --with-toolchain="$PS5_PAYLOAD_SDK" --prefix="$XBMC_DEPENDS_ROOT" \
   --with-rendersystem="$RENDER_SYSTEM" --with-tarballs="$TARBALLS" "$@"
