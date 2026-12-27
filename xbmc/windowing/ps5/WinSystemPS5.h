@@ -11,6 +11,7 @@
 #include "threads/CriticalSection.h"
 #include "windowing/WinSystem.h"
 
+#include <chrono>
 #include <memory>
 #include <string>
 #include <vector>
@@ -73,6 +74,11 @@ public:
   // Re-read whether the output is a VRR link (after any mode change).
   void RefreshLinkState();
 
+  // Report activity to the system while something plays: without controller
+  // input it counts the title as idle and enters rest mode mid-film. Not
+  // while paused or in the menus, where the system's timer should apply.
+  void KeepAwakeWhilePlaying();
+
   std::string PacingDescription() const;
 
   // The output's refresh rate as set up (the VRR target during VRR).
@@ -98,6 +104,10 @@ public:
 
   void Register(IDispResource* resource) override;
   void Unregister(IDispResource* resource) override;
+
+private:
+  std::chrono::steady_clock::time_point m_lastPowerTick{};
+  int m_lastPowerTickResult = -1;
 
 protected:
   void OnLostDevice();

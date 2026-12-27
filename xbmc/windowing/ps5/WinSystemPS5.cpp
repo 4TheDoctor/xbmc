@@ -12,6 +12,8 @@
 #include "platform/ps5/VideoOutInfo.h"
 
 #include "ServiceBroker.h"
+#include "application/ApplicationComponents.h"
+#include "application/ApplicationPlayer.h"
 #include "guilib/DispResource.h"
 #include "settings/DisplaySettings.h"
 #include "utils/StringUtils.h"
@@ -210,6 +212,27 @@ float CWinSystemPS5::SwitchOutputRate(const RESOLUTION_INFO& res)
   CLog::Log(LOGINFO, "CWinSystemPS5: display mode {}: VRR on; {}", res.strMode,
             PacingDescription());
   return m_fRefreshRate;
+}
+
+extern "C" int sceSystemServicePowerTick(void);
+
+void CWinSystemPS5::KeepAwakeWhilePlaying()
+{
+  const auto now = std::chrono::steady_clock::now();
+  if (now - m_lastPowerTick < std::chrono::seconds(30))
+    return;
+  m_lastPowerTick = now;
+  const auto player = CServiceBroker::GetAppComponents().GetComponent<CApplicationPlayer>();
+  if (!player->IsPlaying() || player->IsPausedPlayback())
+    return;
+  const int rc = sceSystemServicePowerTick();
+  if (rc != m_lastPowerTickResult)
+  {
+    m_lastPowerTickResult = rc;
+    CLog::Log(rc == 0 ? LOGINFO : LOGWARNING,
+              "CWinSystemPS5: keeping the console awake during playback: {} ({:#x})",
+              rc == 0 ? "ok" : "refused", static_cast<uint32_t>(rc));
+  }
 }
 
 void CWinSystemPS5::RefreshLinkState()

@@ -409,6 +409,8 @@ void CWinSystemPS5GLContext::PresentRender(bool rendered, bool videoLayer)
   if (!m_bRenderCreated)
     return;
 
+  KeepAwakeWhilePlaying();
+
   KODI::PLATFORM::PS5::CACHE_DIAGNOSTICS::CScopedTiming presentTiming{
       KODI::PLATFORM::PS5::CACHE_DIAGNOSTICS::Stage::PRESENT};
 
