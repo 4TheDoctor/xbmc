@@ -24,8 +24,10 @@ ifeq ($(OS), linux)
   endif
 else ifeq ($(OS), ps5)
   TARGETOPT=--with-zlib-include=$(PREFIX)/include --with-zlib-lib=$(PREFIX)/lib
-  # Use BSD target and disable Linux AF_ALG engine.
-  CONFIGURE=./Configure no-shared zlib no-tests no-asm no-module no-afalgeng $(TARGETOPT) --prefix=$(PREFIX) --libdir=lib BSD-x86_64
+  # Use BSD target and disable Linux AF_ALG engine. Assembly stays on: nothing
+  # here links GnuTLS (the reason for no-asm elsewhere), and the console's CPU
+  # has AES-NI, PCLMULQDQ and the SHA extensions for TLS.
+  CONFIGURE=./Configure no-shared zlib no-tests no-module no-afalgeng $(TARGETOPT) --prefix=$(PREFIX) --libdir=lib BSD-x86_64
 else ifeq ($(OS), wasm)
   CONFIGURE=./Configure no-shared no-asm no-tests no-module no-async no-afalgeng --prefix=$(PREFIX) --libdir=lib linux-generic32
 else
