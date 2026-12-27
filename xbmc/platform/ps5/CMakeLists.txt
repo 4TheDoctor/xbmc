@@ -20,6 +20,7 @@ set(HEADERS AppDirectory.h
             ConfigPS5.h
             CPUInfoPS5.h
             ElevationMethods.h
+            FrameDiagnostics.h
             GPUInfoPS5.h
             PlatformPS5.h
             PS5InterfaceForCLog.h

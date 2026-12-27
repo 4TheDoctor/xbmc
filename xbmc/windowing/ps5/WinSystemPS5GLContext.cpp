@@ -11,6 +11,7 @@
 #include "platform/ps5/video/VideoBufferPS5.h"
 
 #include "platform/ps5/CacheDiagnostics.h"
+#include "platform/ps5/FrameDiagnostics.h"
 #include "platform/ps5/VideoOutInfo.h"
 #include "settings/DisplaySettings.h"
 
@@ -269,6 +270,8 @@ bool CWinSystemPS5GLContext::BeginRender()
         CLog::Log(LOGWARNING, "PS5 presentation (kodi-video-debug): GUI thread stalled for {:.0f} ms",
                   sinceLast);
     }
+    if (m_lastSwap.time_since_epoch().count() != 0)
+      KODI::PLATFORM::PS5::FRAME_DIAGNOSTICS::outsideRender.Add(now - m_lastSwap);
     m_frameStart = now;
   }
   const bool ok = CRenderSystemGL::BeginRender();
@@ -516,6 +519,19 @@ void CWinSystemPS5GLContext::PresentRender(bool rendered, bool videoLayer)
                                                 g.totalMs / g.timed, g.maxMs, g.packMs / g.timed,
                                                 g.timed)
                           : std::string("not measured"));
+        namespace FD = KODI::PLATFORM::PS5::FRAME_DIAGNOSTICS;
+        const auto outside = FD::outsideRender.Take();
+        const auto external = FD::externalCalls.Take();
+        const auto guiUp = FD::guiUploads.Take();
+        const auto backUp = FD::backgroundUploads.Take();
+        CLog::Log(LOGINFO,
+                  "PS5 presentation (kodi-video-debug): outside rendering {:.1f} ms average / {:.1f} "
+                  "ms longest; add-on calls {} waits, {:.1f} ms total / {:.1f} ms longest; texture "
+                  "uploads GUI thread {}, {:.1f} ms total / {:.1f} ms longest, background {}, "
+                  "{:.1f} ms total / {:.1f} ms longest",
+                  outside.count ? outside.totalMs / outside.count : 0.0, outside.maxMs,
+                  external.count, external.totalMs, external.maxMs, guiUp.count, guiUp.totalMs,
+                  guiUp.maxMs, backUp.count, backUp.totalMs, backUp.maxMs);
         m_frameGpu.timed = 0;
         m_frameGpu.totalMs = m_frameGpu.maxMs = m_frameGpu.packMs = 0.0;
         m_statMissed = 0;

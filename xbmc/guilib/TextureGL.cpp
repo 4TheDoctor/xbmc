@@ -20,6 +20,11 @@
 #include "utils/MemUtils.h"
 #include "utils/log.h"
 
+#ifdef TARGET_PS5
+#include "messaging/ApplicationMessenger.h"
+#include "platform/ps5/FrameDiagnostics.h"
+#endif
+
 #include <memory>
 
 namespace
@@ -175,6 +180,12 @@ void CGLTexture::LoadToGPU()
     // nothing to load - probably same image (no change)
     return;
   }
+#ifdef TARGET_PS5
+  const KODI::PLATFORM::PS5::FRAME_DIAGNOSTICS::CScopedTimer uploadTimer{
+      CServiceBroker::GetAppMessenger()->IsProcessThread()
+          ? KODI::PLATFORM::PS5::FRAME_DIAGNOSTICS::guiUploads
+          : KODI::PLATFORM::PS5::FRAME_DIAGNOSTICS::backgroundUploads};
+#endif
   if (m_texture == 0)
   {
     // Have OpenGL generate a texture object handle for us

@@ -63,6 +63,13 @@ public:
   void SetDirtyRegions(const CDirtyRegionList& dirtyRegions) override {}
   int GetBufferAge() override { return 0; }
 
+  // Texture uploads from the image loaders, on Kodi's shared upload context.
+  // Used only with <gui><asynctextureupload> in advancedsettings.xml (off by
+  // default); without it, or if binding fails, the GUI thread uploads.
+  bool BindTextureUploadContext() override { return m_eglContext.BindTextureUploadContext(); }
+  bool UnbindTextureUploadContext() override { return m_eglContext.UnbindTextureUploadContext(); }
+  bool HasContext() override { return m_eglContext.HasContext(); }
+
   // CRenderSystemGL
   void PresentRender(bool rendered, bool videoLayer) override;
   bool BeginRender() override;

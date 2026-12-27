@@ -184,6 +184,10 @@
 
 #include <tinyxml.h>
 
+#ifdef TARGET_PS5
+#include "platform/ps5/FrameDiagnostics.h"
+#endif
+
 //TODO: XInitThreads
 #ifdef HAVE_X11
 #include <X11/Xlib.h>
@@ -1583,6 +1587,10 @@ void CApplication::FrameMove(bool processEvents, bool processGUI)
     // Stop() has already released the guard; don't take it back on the way out
     if (m_WaitingExternalCalls && !m_bStop)
     {
+#ifdef TARGET_PS5
+      const KODI::PLATFORM::PS5::FRAME_DIAGNOSTICS::CScopedTimer externalCallTimer{
+          KODI::PLATFORM::PS5::FRAME_DIAGNOSTICS::externalCalls};
+#endif
       CSingleExit ex(CServiceBroker::GetWinSystem()->GetGfxContext());
       m_frameMoveGuard.unlock();
 
