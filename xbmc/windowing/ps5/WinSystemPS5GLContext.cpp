@@ -13,7 +13,10 @@
 #include "platform/ps5/CacheDiagnostics.h"
 #include "platform/ps5/FrameDiagnostics.h"
 #include "platform/ps5/VideoOutInfo.h"
+#include "ServiceBroker.h"
 #include "settings/DisplaySettings.h"
+#include "settings/Settings.h"
+#include "settings/SettingsComponent.h"
 
 #include "cores/VideoPlayer/DVDCodecs/DVDFactoryCodec.h"
 #include "cores/VideoPlayer/VideoRenderers/LinuxRendererGL.h"
@@ -275,6 +278,7 @@ bool CWinSystemPS5GLContext::BeginRender()
     m_frameStart = now;
   }
   const bool ok = CRenderSystemGL::BeginRender();
+  UpdateHdrMenuMode();
   m_hdr.BindTarget(m_nWidth, m_nHeight); // HDR: the frame renders into the 10-bit target
   if (m_stats)
     FrameGpuStamp(0);
@@ -357,6 +361,23 @@ void CWinSystemPS5GLContext::CollectFrameGpuTimes()
     t.packMs += static_cast<double>(stamp[2] - stamp[1]) / 1e6;
     ++t.timed;
   }
+}
+
+void CWinSystemPS5GLContext::UpdateHdrMenuMode()
+{
+  // the two settings, read twice a second: a change takes effect at once
+  const auto now = std::chrono::steady_clock::now();
+  if (now - m_lastHdrMenuCheck < std::chrono::milliseconds(500))
+    return;
+  m_lastHdrMenuCheck = now;
+  const auto settingsComponent = CServiceBroker::GetSettingsComponent();
+  const auto settings = settingsComponent ? settingsComponent->GetSettings() : nullptr;
+  if (!settings)
+    return;
+  m_hdr.SetMenuMode(settings->GetBool("videoscreen.ps5hdrmenu") &&
+                        KODI::PLATFORM::PS5::ScanoutFormatSwitchAvailable(),
+                    static_cast<float>(settings->GetInt("videoscreen.ps5hdrmenubrightness")),
+                    UseLimitedColor());
 }
 
 bool CWinSystemPS5GLContext::SetHDR(const VideoPicture* videoPicture)

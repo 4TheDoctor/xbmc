@@ -45,6 +45,10 @@ public:
 
   // Kodi's window-system hooks
   bool SetHDR(const VideoPicture* picture); // true: PQ passthrough active
+  // The menu in HDR while no video is configured (a setting): the scanout
+  // stays in the HDR format, so starting an HDR video switches nothing.
+  // nits: the luminance of the GUI's white, also over HDR video.
+  void SetMenuMode(bool wanted, float nits, bool limitedColor);
   bool IsActive() const { return m_active; }
   bool ConvertsHlg() const { return m_active && m_hlg; }
   bool IsGuiCompositing() const { return m_guiCompositing; }
@@ -68,10 +72,20 @@ private:
   void DestroyTarget();
   bool CreatePackProgram();
   void SwitchScanout(bool hdr);
+  void Apply();             // scanout and target for the video and menu state
+  void UpdateCompositing(); // GUI compositing for the video and menu state
 
   bool m_active = false;   // scanout in the HDR format, frame packed
   bool m_hlg = false;      // the video is HLG: converted to PQ in the shader
   bool m_hdrScanout = false;
+  bool m_videoPresent = false;     // a video is configured (HDR or not)
+  bool m_videoHdr = false;         // ... and it is PQ or HLG on an HDR link
+  bool m_videoCompositing = false; // the renderer asked for GUI compositing
+  bool m_menuWanted = false;       // setting: the menu in HDR
+  bool m_menuActive = false;       // HDR output is on for the menu alone
+  bool m_menuFailed = false;       // it could not be set up: SDR until toggled
+  bool m_limitedColor = false;
+  float m_guiNits = 203.0f;
   GLuint m_fbo = 0;        // 10-bit (or better) + depth intermediate target
   GLuint m_texture = 0;
   GLuint m_depth = 0;

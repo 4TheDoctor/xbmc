@@ -26199,3 +26199,23 @@ msgstr ""
 msgctxt "#41038"
 msgid "Enabling transcoding may result in audible audio delays. This can be managed by defining audio offsets."
 msgstr ""
+
+#: system/settings/ps5.xml
+msgctxt "#41039"
+msgid "Menu in HDR"
+msgstr ""
+
+#: system/settings/ps5.xml
+msgctxt "#41040"
+msgid "Draw the menu in HDR while the console outputs HDR. Starting and stopping an HDR video then no longer switches the picture mode. During an SDR video the output returns to SDR."
+msgstr ""
+
+#: system/settings/ps5.xml
+msgctxt "#41041"
+msgid "Menu brightness in HDR"
+msgstr ""
+
+#: system/settings/ps5.xml
+msgctxt "#41042"
+msgid "Brightness of the menu's white in nits, for the menu in HDR and for the on-screen display over HDR video. 203 is the reference level; lower it for a dark room."
+msgstr ""

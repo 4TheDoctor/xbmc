@@ -1098,7 +1098,7 @@ struct CGUIDialogYesNo {
         entries = re.findall(r'msgctxt "#(\d+)"\nmsgid ("(?:[^"\\]|\\.)*")', po)
         labels = {}
         for id, text in entries:
-            if 41000 <= int(id) <= 41038 or id == "16316":
+            if 41000 <= int(id) <= 41042 or id == "16316":
                 self.assertNotIn(id, labels)
                 labels[id] = json.loads(text)
         self.assertEqual(labels["16316"], "Auto")
@@ -1116,7 +1116,7 @@ struct CGUIDialogYesNo {
                          {str(index) for index in range(7)})
         self.assertEqual(labels["41038"], "Enabling transcoding may result in audible audio delays. "
                          "This can be managed by defining audio offsets.")
-        self.assertEqual(len(labels), 40)
+        self.assertEqual(len(labels), 44)
 
 
 if __name__ == "__main__":

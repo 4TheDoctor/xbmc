@@ -14,7 +14,9 @@
 
 #include "platform/ps5/VideoOutInfo.h"
 
+#include <algorithm>
 #include <atomic>
+#include <string>
 
 #include <EGL/egl.h>
 
@@ -181,17 +183,44 @@ bool CHdrOutputPS5::SetHDR(const VideoPicture* picture)
   // unchanged, HLG is converted to PQ in Kodi's YUV shader (patch 0014)
   const bool pq = picture && picture->color_transfer == AVCOL_TRC_SMPTE2084;
   const bool hlg = picture && picture->color_transfer == AVCOL_TRC_ARIB_STD_B67;
-  const bool wantHdr = (pq || hlg) && IsDisplayHdr();
-  m_hlg = wantHdr && hlg;
-  if (wantHdr && !CreatePackProgram())
-    return false;
+  m_videoPresent = picture != nullptr;
+  m_videoHdr = (pq || hlg) && IsDisplayHdr();
+  m_hlg = m_videoHdr && hlg;
+  Apply();
+  const bool passthrough = m_active && m_videoHdr;
+  CLog::Log(LOGINFO, "CHdrOutputPS5: HDR output {}{}",
+            passthrough ? "active" : m_menuActive ? "active for the menu" : "off",
+            passthrough && m_hlg ? " (HLG converted to PQ)" : "");
+  return passthrough;
+}
+
+void CHdrOutputPS5::SetMenuMode(bool wanted, float nits, bool limitedColor)
+{
+  m_guiNits = std::clamp(nits, 80.0f, 500.0f);
+  m_limitedColor = limitedColor;
+  wanted = wanted && IsDisplayHdr();
+  if (wanted == m_menuWanted)
+    return;
+  m_menuWanted = wanted;
+  m_menuFailed = false;
+  g_hdrOutput = this;
+  Apply();
+  CLog::Log(LOGINFO, "CHdrOutputPS5: menu in HDR {}",
+            m_menuActive ? "active" : wanted ? "waits for the video to end" : "off");
+}
+
+void CHdrOutputPS5::Apply()
+{
+  // An SDR video is rendered unconverted, so the menu mode yields to any
+  // configured video; an HDR one keeps the scanout as it is.
+  const bool menu = m_menuWanted && !m_menuFailed && !m_videoPresent;
+  const bool wantHdr = (m_videoHdr || menu) && CreatePackProgram();
   SwitchScanout(wantHdr);
   m_active = wantHdr && m_hdrScanout;
   if (!m_active)
     DestroyTarget();
-  CLog::Log(LOGINFO, "CHdrOutputPS5: HDR output {}{}", m_active ? "active" : "off",
-            m_active && m_hlg ? " (HLG converted to PQ)" : "");
-  return m_active;
+  m_menuActive = m_active && menu;
+  UpdateCompositing();
 }
 
 bool CHdrOutputPS5::CreatePackProgram()
@@ -462,13 +491,21 @@ void CHdrOutputPS5::Pack(int width, int height)
 
 bool CHdrOutputPS5::SetGuiCompositing(int colorTransfer, bool limitedColor)
 {
-  m_guiCompositing = colorTransfer != 0 && m_active;
+  m_videoCompositing = colorTransfer != 0;
+  m_limitedColor = limitedColor;
+  UpdateCompositing();
+  return m_guiCompositing;
+}
+
+void CHdrOutputPS5::UpdateCompositing()
+{
+  m_guiCompositing = m_active && (m_videoCompositing || m_menuActive);
   if (m_guiCompositing)
   {
     if (!m_compositeShader)
     {
       std::string defines;
-      if (limitedColor)
+      if (m_limitedColor)
         defines += "#define KODI_LIMITED_RANGE 1\n";
       m_compositeShader = std::make_unique<CGuiCompositeShaderGL>(defines);
       if (!m_compositeShader->CompileAndLink())
@@ -476,6 +513,15 @@ bool CHdrOutputPS5::SetGuiCompositing(int colorTransfer, bool limitedColor)
         CLog::Log(LOGERROR, "CHdrOutputPS5: failed to compile the GUI composite shader");
         m_compositeShader.reset();
         m_guiCompositing = false;
+        if (m_menuActive && !m_videoHdr)
+        {
+          // the menu cannot be shown in HDR without it: back to SDR output
+          m_menuFailed = true; // until the setting is switched off and on
+          m_menuActive = false;
+          SwitchScanout(false);
+          m_active = false;
+          DestroyTarget();
+        }
       }
     }
   }
@@ -486,7 +532,6 @@ bool CHdrOutputPS5::SetGuiCompositing(int colorTransfer, bool limitedColor)
     m_guiFboHeight = 0;
     m_compositeShader.reset();
   }
-  return m_guiCompositing;
 }
 
 bool CHdrOutputPS5::BeginGuiComposite(bool guiWillRender, int width, int height, bool depth)
@@ -556,7 +601,7 @@ void CHdrOutputPS5::CompositeGui(unsigned guiElementCount)
   const float h = static_cast<float>(m_guiFboHeight);
   const GLfloat proj[16] = {2.0f / w, 0, 0, 0, 0, -2.0f / h, 0, 0, 0, 0, -1, 0, -1.0f, 1.0f, 0, 1};
   m_compositeShader->SetProjection(proj);
-  m_compositeShader->SetSdrPeak(203.0f / 10000.0f);
+  m_compositeShader->SetSdrPeak(m_guiNits / 10000.0f);
   m_compositeShader->Enable();
   const GLint posLoc = m_compositeShader->GetPosLoc();
   const GLint texLoc = m_compositeShader->GetTexLoc();

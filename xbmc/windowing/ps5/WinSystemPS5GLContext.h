@@ -103,6 +103,8 @@ private:
   std::chrono::steady_clock::time_point m_nextVrrPresent{}; // VRR presentation cadence
   std::chrono::steady_clock::time_point m_lastLinkCheck{};  // VRR link re-check (2 s)
   KODI::PLATFORM::PS5::CHdrOutputPS5 m_hdr;
+  void UpdateHdrMenuMode(); // settings: the menu in HDR, and its brightness
+  std::chrono::steady_clock::time_point m_lastHdrMenuCheck{};
 
   // kodi-video-debug: presented frames, pacing and render time, every 5 seconds
   const bool m_stats = std::getenv("KODI_PS5_VIDEO_DEBUG") != nullptr;

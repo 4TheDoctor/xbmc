@@ -104,6 +104,27 @@
         </setting>
       </group>
     </category>
+    <category id="display">
+      <group id="ps5hdrmenu" label="41039">
+        <setting id="videoscreen.ps5hdrmenu" type="boolean" label="41039" help="41040">
+          <level>0</level>
+          <default>false</default>
+          <control type="toggle" />
+        </setting>
+        <setting id="videoscreen.ps5hdrmenubrightness" type="integer" label="41041" help="41042">
+          <level>0</level>
+          <default>203</default>
+          <constraints>
+            <minimum>80</minimum>
+            <step>10</step>
+            <maximum>400</maximum>
+          </constraints>
+          <control type="slider" format="integer">
+            <popup>false</popup>
+          </control>
+        </setting>
+      </group>
+    </category>
   </section>
   <section id="services">
     <category id="filecache">
