@@ -1,4 +1,4 @@
-name: PS5 clean build
+name: PS5 build
 
 on:
   push:
@@ -21,8 +21,14 @@ jobs:
       BUILD: ${{ github.workspace }}/build/ps5-release
       WORK: ${{ github.workspace }}/build/ps5-external
       TARBALLS: ${{ github.workspace }}/build/ps5-tarballs
-      CCACHE_DISABLE: '1'
       SCCACHE_DISABLE: '1'
+      # Cross-run caches (delete them with `gh cache delete --all` for a clean build):
+      # the toolchain archive skips the SDK, graphics and dependency builds while
+      # their recipes are unchanged; ccache serves unchanged Kodi objects.
+      TOOLCHAIN_ARCHIVE: /home/runner/ps5-toolchain/toolchain.tar.zst
+      CCACHE_DIR: /home/runner/ps5-ccache
+      CCACHE_MAXSIZE: 2G
+      CCACHE_COMPILERCHECK: content
       GIT_TERMINAL_PROMPT: '0'
 
     steps:
@@ -45,9 +51,46 @@ jobs:
             if (( jobs < 1 )); then jobs=1; fi
             printf 'BUILDTHREADS=%s\nMAKEFLAGS=-j%s\nCMAKE_BUILD_PARALLEL_LEVEL=%s\n' \
               "$jobs" "$jobs" "$jobs" >> "$GITHUB_ENV"
-            echo "Clean build using $jobs parallel jobs; no cross-run caches."
+            echo "Build using $jobs parallel jobs."
           } 2>&1 | tee build/ci-logs/resources.log
 
+      - name: Restore toolchain cache
+        id: toolchain
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /home/runner/ps5-toolchain
+          key: ps5-toolchain-v1-${{ hashFiles('tools/depends/**', 'tools/ps5/**', '!tools/ps5/tests/**', 'tools/buildsteps/**', '!tools/buildsteps/ps5/run-tests', 'shims/**', 'cmake/**', '.github/workflows/build-ps5.yml') }}
+
+      - name: Unpack cached toolchain
+        if: ${{ steps.toolchain.outputs.cache-hit == 'true' }}
+        run: |
+          sudo tar --zstd -xpf "$TOOLCHAIN_ARCHIVE" -C /
+          rm -f "$TOOLCHAIN_ARCHIVE"
+          df -h "$GITHUB_WORKSPACE" | tee build/ci-logs/toolchain-restore.log
+
+      - name: Identify host compiler
+        id: compiler
+        run: |
+          version="$( (clang-18 --version 2>/dev/null || echo none) | head -n 1)"
+          echo "id=$(printf '%s' "$version" | sha256sum | cut -c1-12)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore compiler cache
+        id: ccache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /home/runner/ps5-ccache
+          key: ps5-ccache-${{ steps.compiler.outputs.id }}-${{ github.ref_name }}-${{ github.run_id }}
+          restore-keys: |
+            ps5-ccache-${{ steps.compiler.outputs.id }}-${{ github.ref_name }}-
+            ps5-ccache-${{ steps.compiler.outputs.id }}-
+
+      - name: Install ccache
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ccache zstd
+          ccache --zero-stats
+
+      # Idempotent: with a restored toolchain this verifies it and builds nothing.
       - name: Prepare host packages, SDK, graphics, and build tools
         run: tools/buildsteps/ps5/prepare-depends 2>&1 | tee build/ci-logs/prepare-depends.log
 
@@ -58,9 +101,11 @@ jobs:
         run: tools/buildsteps/ps5/configure-depends 2>&1 | tee build/ci-logs/configure-depends.log
 
       - name: Build native dependencies
+        if: ${{ steps.toolchain.outputs.cache-hit != 'true' }}
         run: tools/buildsteps/ps5/make-native-depends 2>&1 | tee build/ci-logs/make-native-depends.log
 
       - name: Build PS5 dependencies
+        if: ${{ steps.toolchain.outputs.cache-hit != 'true' }}
         run: tools/buildsteps/ps5/make-depends 2>&1 | tee build/ci-logs/make-depends.log
 
       - name: Prepare native runtime
@@ -110,6 +155,47 @@ jobs:
           retention-days: 7
           compression-level: 0
 
+      # After the package upload, so a cache problem cannot cost the build.
+      - name: Show compiler cache statistics
+        if: ${{ always() }}
+        continue-on-error: true
+        run: ccache --show-stats 2>&1 | tee build/ci-logs/ccache.log
+
+      - name: Save compiler cache
+        if: ${{ success() }}
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /home/runner/ps5-ccache
+          key: ${{ steps.ccache.outputs.cache-primary-key }}
+
+      - name: Archive toolchain
+        id: archive
+        if: ${{ success() && steps.toolchain.outputs.cache-hit != 'true' }}
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          mkdir -p "$(dirname "$TOOLCHAIN_ARCHIVE")"
+          paths=()
+          for path in opt/ps5-payload-sdk opt/ps5-opengl-gl46 var/lib/pacman \
+                      "${WORK#/}" "${GITHUB_WORKSPACE#/}/build/ps5-native" \
+                      "${GITHUB_WORKSPACE#/}/tools/depends/xbmc-depends"; do
+            if [[ -e "/$path" ]]; then paths+=("$path"); else echo "not present: /$path"; fi
+          done
+          {
+            ( cd / && sudo du -sh "${paths[@]}" )
+            sudo tar -C / -cpf - "${paths[@]}" | zstd -T0 -6 -q -o "$TOOLCHAIN_ARCHIVE"
+            ls -l "$TOOLCHAIN_ARCHIVE"
+          } 2>&1 | tee build/ci-logs/toolchain-archive.log
+
+      - name: Save toolchain cache
+        if: ${{ success() && steps.archive.outcome == 'success' }}
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /home/runner/ps5-toolchain
+          key: ${{ steps.toolchain.outputs.cache-primary-key }}
+
       - name: Record final disk usage
         if: ${{ always() }}
         run: |
@@ -136,9 +222,12 @@ jobs:
         env:
           BUILD_STATUS: ${{ job.status }}
           PACKAGE_URL: ${{ steps.package.outputs.artifact-url }}
+          TOOLCHAIN_HIT: ${{ steps.toolchain.outputs.cache-hit }}
         run: |
           {
-            echo "## PS5 clean Release build"
+            echo "## PS5 Release build"
+            echo
+            echo "Toolchain cache hit: ${TOOLCHAIN_HIT:-false}"
             echo
             echo "Result: $BUILD_STATUS"
             echo
