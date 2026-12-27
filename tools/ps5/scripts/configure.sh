@@ -35,6 +35,10 @@ python3 "$ROOT/tools/ps5/scripts/native_contract.py" --sdk "$PS5_NATIVE_RUNTIME_
 
 mkdir -p "$BUILD"
 
+# The console's CPU is fixed (Zen 2): AVX2, BMI and FMA are always there.
+# PS5_CPU_FLAGS= builds for generic x86-64.
+PS5_CPU_FLAGS="${PS5_CPU_FLAGS--march=x86-64-v3 -mtune=znver2}"
+
 # fontconfig.pc's "Requires.private: expat" is resolved by pkg-config's own
 # internal recursion while answering a single top-level query (e.g. for
 # libass, which Requires: fontconfig) - our wrapper can't intercept that
@@ -180,8 +184,8 @@ cmake -S "$ROOT" -B "$BUILD" -G Ninja \
   -DPS5_NATIVE_RUNTIME_SDK="$PS5_NATIVE_RUNTIME_SDK" \
   -DPS5_NATIVE_DEPENDS_MAP="$PS5_NATIVE_DEPENDS_MAP" \
   -DCMAKE_BUILD_TYPE="${BUILD_TYPE:-Release}" \
-  -DCMAKE_C_FLAGS_RELEASE="-O2 -g -DNDEBUG" \
-  -DCMAKE_CXX_FLAGS_RELEASE="-O2 -g -DNDEBUG" \
+  -DCMAKE_C_FLAGS_RELEASE="-O2 -g -DNDEBUG $PS5_CPU_FLAGS" \
+  -DCMAKE_CXX_FLAGS_RELEASE="-O2 -g -DNDEBUG $PS5_CPU_FLAGS" \
   -DCMAKE_INSTALL_PREFIX=/app0 \
   -DWITH_TEXTUREPACKER="$NATIVE/bin" \
   "${JSONSCHEMABUILDER_ARGS[@]}" \
