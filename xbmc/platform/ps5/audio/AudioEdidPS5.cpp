@@ -101,7 +101,18 @@ HdmiAudioCapabilities QueryAudioEdidPS5()
 
   auto capabilities = ParseAvSettingEdidAudioCapabilities(buffer.data);
   if (!capabilities.valid)
+  {
     CLog::Log(LOGERROR, "PS5 audio EDID: {}", capabilities.reason);
+    // Once per run: the block count and the eight header bytes show how the
+    // firmware laid the reply out. Nothing that identifies the display.
+    static bool envelopeLogged = false;
+    if (!std::exchange(envelopeLogged, true))
+      CLog::Log(LOGINFO,
+                "PS5 audio EDID: reply starts {:02x} | {:02x} {:02x} {:02x} {:02x} {:02x} "
+                "{:02x} {:02x} {:02x}",
+                buffer.data[0], buffer.data[1], buffer.data[2], buffer.data[3], buffer.data[4],
+                buffer.data[5], buffer.data[6], buffer.data[7], buffer.data[8]);
+  }
   else
     CLog::Log(LOGINFO, "PS5 audio EDID: validated {} returned blocks, {} audio descriptors; "
                       "monitor identity omitted; native bitstream remains unverified",

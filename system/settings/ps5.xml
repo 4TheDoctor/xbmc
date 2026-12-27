@@ -105,4 +105,13 @@
       </group>
     </category>
   </section>
+  <section id="services">
+    <category id="filecache">
+      <group id="1">
+        <!-- The console has memory to spare; a larger read-ahead buffer rides
+             out slow moments of a network stream. -->
+        <setting id="filecache.memorysize"><default>256</default></setting>
+      </group>
+    </category>
+  </section>
 </settings>
