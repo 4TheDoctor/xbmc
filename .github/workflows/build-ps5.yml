@@ -120,6 +120,14 @@ jobs:
             make -C "tools/depends/target/$package" -j"$BUILDTHREADS"
           done 2>&1 | tee build/ci-logs/library-sources.log
 
+      # The saved toolchain still has libbluray 1.5.0.
+      - name: Rebuild changed libraries
+        if: ${{ steps.toolchain.outputs.cache-hit == 'true' }}
+        run: |
+          . tools/buildsteps/ps5/environment
+          make -C tools/depends/target/libbluray -j"$BUILDTHREADS" 2>&1 | tee build/ci-logs/changed-libraries.log
+          grep '#define BLURAY_VERSION_STRING' "$PS5_DEPENDS_PREFIX/include/libbluray/bluray-version.h"
+
       - name: Prepare native runtime
         run: tools/buildsteps/ps5/prepare-xbmc 2>&1 | tee build/ci-logs/prepare-xbmc.log
 

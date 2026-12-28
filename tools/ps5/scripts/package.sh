@@ -251,6 +251,7 @@ patch --batch --forward -d "$APP" -p1 < "$ROOT/tools/ps5/patches/native-app-rese
 rm -rf "$APP/src" "$APP/vendor" "$APP/build" "$APP/dist"
 mkdir -p "$APP/src" "$APP/vendor"
 cp "$HERE/shims/native-app/weak_shims.c" "$APP/src/"   # weak refs the converter must not see
+cp "$HERE/shims/native-app/java_module.c" "$APP/src/"  # dlopen(): only Java, for Blu-ray menus
 cp "$HERE/shims/native-app/libc_extras.c" "$APP/src/"  # libc bits the system libc lacks
 cp "$HERE/shims/native-app/libc_socket.c" "$APP/src/"  # Python socket redirects, ahead of SDK libkodishim.a
 cp "$HERE/shims/native-app/pipe_fallback.c" "$APP/src/" # pipe() via socketpair, fcntl F_SETFD as success (--wrap=pipe, --wrap=fcntl)

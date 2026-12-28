@@ -13,51 +13,6 @@ ZSTD_TraceCtx ZSTD_trace_decompress_begin(const void* dctx) { (void)dctx; return
 void ZSTD_trace_decompress_end(ZSTD_TraceCtx ctx, const void* trace) { (void)ctx; (void)trace; }
 
 /*
- * dlopen family: the SDK libc's dlopen()/dlsym()/... forward to __dlopen etc.,
- * which live in the payload runtime (crt1.o's rtld). A native title is linked
- * with the boilerplate's startup code instead, so there is no runtime loader:
- * every open fails cleanly. Kodi phase 1 loads no binary add-ons.
- */
-static int g_dl_tried = 0;
-
-void* __dlopen(const char* filename, int flags)
-{
-  (void)filename;
-  (void)flags;
-  g_dl_tried = 1;
-  return NULL;
-}
-
-void* __dlsym(void* handle, const char* symbol)
-{
-  (void)handle;
-  (void)symbol;
-  g_dl_tried = 1;
-  return NULL;
-}
-
-int __dlclose(void* handle)
-{
-  (void)handle;
-  return -1;
-}
-
-int __dladdr(void* addr, void* info)
-{
-  (void)addr;
-  (void)info;
-  return 0;
-}
-
-char* __dlerror(void)
-{
-  if (!g_dl_tried)
-    return NULL;
-  g_dl_tried = 0;
-  return (char*)"dynamic loading is not available in this PS5 title";
-}
-
-/*
  * C++ thread_local init functions (_ZTH<mangled-name>): the compiler references
  * them weakly from every TU that touches a thread_local, and they resolve to
  * null when the variable has no dynamic initializer (the defining TU emits

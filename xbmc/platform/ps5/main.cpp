@@ -126,6 +126,19 @@ bool MakeDirs(const std::string& path)
     return true;
 }
 
+// Java is an optional part of the title. With it, Blu-ray discs can show the menus written in Java.
+bool SetJavaEnvironment(const std::string& title)
+{
+    const std::string home = title + "/assets/java17";
+    struct stat st{};
+    if (stat((home + "/libkodi-java.sprx").c_str(), &st) != 0)
+    {
+        Klogf("[kodi-ps5] no Java in this title: discs with Java menus play without them\n");
+        return true;
+    }
+    return SetEnvironment("JAVA_HOME", home) && SetEnvironment("LIBBLURAY_CP", home + "/extra/");
+}
+
 bool InitializeEnvironment(const std::string& title)
 {
     const std::string resources = title + "/share/kodi";
@@ -143,7 +156,8 @@ bool InitializeEnvironment(const std::string& title)
            SetEnvironment("PYTHONHOME", resources + "/python") &&
            SetEnvironment("PYTHONNOUSERSITE", "1") &&
            SetEnvironment("TMPDIR", temp) &&
-           SetEnvironment("SSL_CERT_FILE", resources + "/system/certs/cacert.pem");
+           SetEnvironment("SSL_CERT_FILE", resources + "/system/certs/cacert.pem") &&
+           SetJavaEnvironment(title);
 }
 
 } // namespace
