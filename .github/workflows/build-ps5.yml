@@ -2,7 +2,7 @@ name: PS5 build
 
 on:
   push:
-    branches: [Piers]
+    branches: [Piers, ps5-discs]
   workflow_dispatch:
 
 permissions:
