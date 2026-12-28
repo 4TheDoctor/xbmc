@@ -1,11 +1,11 @@
 /*
  *  dlopen() for the one library a disc may ask for: Java.
  *
- *  A native title has no runtime loader, but the console can load signed
+ *  The console's own dlopen() cannot open Java, but it can load signed
  *  modules. libbluray opens $JAVA_HOME/.../libjvm.so when a disc's menu is a
  *  Java program. Java for this title is a module in that same folder,
- *  libkodi-java.sprx, which is optional: without it, every open fails cleanly,
- *  as it does for any other library.
+ *  libkodi-java.sprx, which is optional: without it, the open fails cleanly.
+ *  Everything else goes to the console's functions (--wrap in package.sh).
  *
  *  The module stays loaded until Kodi exits. Java cannot be started twice in
  *  one process, and libbluray finds the running one for the next disc.
@@ -25,6 +25,11 @@ int sceKernelLoadStartModule(const char* path, size_t size, const void* args, un
                              const void* option, int* result);
 int sceKernelDlsym(int handle, const char* name, void** address);
 int sceKernelDebugOutText(int channel, const char* text);
+
+void* __real_dlopen(const char* filename, int flags);
+void* __real_dlsym(void* handle, const char* symbol);
+int __real_dlclose(void* handle);
+char* __real_dlerror(void);
 
 /* The modules' own interface, see kodi_java.cpp in ps5-java25-homebrew. */
 typedef void (*java_configure)(const char* title, void (*log)(const char*));
@@ -98,16 +103,13 @@ static java_symbol load_java(const char* home)
   return (java_symbol)symbol;
 }
 
-void* __dlopen(const char* filename, int flags)
+void* __wrap_dlopen(const char* filename, int flags)
 {
-  (void)flags;
   const char* name = filename ? strrchr(filename, '/') : NULL;
   const char* home = getenv("JAVA_HOME");
+  g_dl_error = NULL;
   if (!name || strcmp(name, "/libjvm.so") != 0 || !home)
-  {
-    g_dl_error = "dynamic loading is not available in this PS5 title";
-    return NULL;
-  }
+    return __real_dlopen(filename, flags);
   pthread_mutex_lock(&g_java_lock);
   if (!g_java_tried)
   {
@@ -121,30 +123,31 @@ void* __dlopen(const char* filename, int flags)
   return handle;
 }
 
-void* __dlsym(void* handle, const char* symbol)
+void* __wrap_dlsym(void* handle, const char* symbol)
 {
-  void* address =
-      handle && handle == (void*)&g_java_symbol && symbol ? g_java_symbol(symbol) : NULL;
-  if (!address)
-    g_dl_error = "no such symbol";
+  if (handle != (void*)&g_java_symbol)
+    return __real_dlsym(handle, symbol);
+  void* address = g_java_symbol && symbol ? g_java_symbol(symbol) : NULL;
+  g_dl_error = address ? NULL : "no such symbol in Java";
   return address;
 }
 
-int __dlclose(void* handle)
+int __wrap_dlclose(void* handle)
 {
-  return handle && handle == (void*)&g_java_symbol ? 0 : -1;
+  return handle == (void*)&g_java_symbol ? 0 : __real_dlclose(handle);
 }
 
-int __dladdr(void* addr, void* info)
-{
-  (void)addr;
-  (void)info;
-  return 0;
-}
-
-char* __dlerror(void)
+char* __wrap_dlerror(void)
 {
   const char* error = g_dl_error;
   g_dl_error = NULL;
-  return (char*)error;
+  return error ? (char*)error : __real_dlerror();
 }
+
+#ifdef __ELF__
+/* A static libc forwards to these names, should one ever be linked. */
+__attribute__((weak, alias("__wrap_dlopen"))) void* __dlopen(const char* filename, int flags);
+__attribute__((weak, alias("__wrap_dlsym"))) void* __dlsym(void* handle, const char* symbol);
+__attribute__((weak, alias("__wrap_dlclose"))) int __dlclose(void* handle);
+__attribute__((weak, alias("__wrap_dlerror"))) char* __dlerror(void);
+#endif

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check that only Java is opened through dlopen(), once, and from the folder JAVA_HOME names."""
+"""Check that Java is opened through dlopen(), once, from the folder JAVA_HOME names, and that the rest is the console's."""
 # SPDX-License-Identifier: GPL-2.0-or-later
 
 import ps5_test_paths
@@ -18,10 +18,30 @@ HARNESS = r"""
 #include <stdlib.h>
 #include <string.h>
 
-void* __dlopen(const char*, int);
-void* __dlsym(void*, const char*);
-int __dlclose(void*);
-char* __dlerror(void);
+void* __wrap_dlopen(const char*, int);
+void* __wrap_dlsym(void*, const char*);
+int __wrap_dlclose(void*);
+char* __wrap_dlerror(void);
+
+/* The console's own functions, for everything that is not Java. */
+static int console_opens, console_closes, console_library, console_symbol;
+static char* console_error;
+void* __real_dlopen(const char* path, int flags)
+{
+  (void)flags;
+  ++console_opens;
+  if (path && !strcmp(path, "/system/other.sprx"))
+    return &console_library;
+  console_error = "the console says no";
+  return NULL;
+}
+void* __real_dlsym(void* handle, const char* name)
+{
+  (void)name;
+  return handle == &console_library ? &console_symbol : NULL;
+}
+int __real_dlclose(void* handle) { ++console_closes; return handle == &console_library ? 0 : -1; }
+char* __real_dlerror(void) { char* error = console_error; console_error = NULL; return error; }
 
 static int loads, load_result = 7, start_result, missing;
 static char loaded[512], folder[512], asked[64], logged[1024];
@@ -66,13 +86,16 @@ int main(int argc, char** argv)
 {
   char path[600], expected[600];
   assert(argc == 3);
-  /* Anything else still fails, and says so. */
-  assert(__dlopen("libaacs.so", 0) == NULL);
-  assert(strstr(__dlerror(), "not available"));
-  assert(__dlerror() == NULL);
-  assert(__dlopen(NULL, 0) == NULL);
+  /* Anything else goes to the console, as it did before. */
+  assert(__wrap_dlopen("libaacs.so", 0) == NULL && console_opens == 1);
+  assert(strstr(__wrap_dlerror(), "the console says no"));
+  assert(__wrap_dlerror() == NULL);
+  assert(__wrap_dlopen(NULL, 0) == NULL && console_opens == 2);
+  void* other = __wrap_dlopen("/system/other.sprx", 0);
+  assert(other == &console_library && __wrap_dlsym(other, "x") == &console_symbol);
+  assert(__wrap_dlclose(other) == 0 && console_closes == 1);
   unsetenv("JAVA_HOME");
-  assert(__dlopen("/usr/lib/jvm/lib/server/libjvm.so", 0) == NULL);
+  assert(__wrap_dlopen("/usr/lib/jvm/lib/server/libjvm.so", 0) == NULL);
   assert(loads == 0);
 
   snprintf(path, sizeof(path), "%s/assets/java17", argv[1]);
@@ -81,32 +104,32 @@ int main(int argc, char** argv)
   if (!strcmp(argv[2], "refused"))
   {
     load_result = -5;
-    assert(__dlopen(path, 0) == NULL && loads == 1);
+    assert(__wrap_dlopen(path, 0) == NULL && loads == 1);
     assert(strstr(logged, "0xfffffffb"));
     /* A disc tries several folders; one refusal is enough. */
-    assert(__dlopen(path, 0) == NULL && loads == 1);
+    assert(__wrap_dlopen(path, 0) == NULL && loads == 1);
     return 0;
   }
   if (!strcmp(argv[2], "incomplete"))
   {
     missing = 1;
-    assert(__dlopen(path, 0) == NULL && loads == 1);
+    assert(__wrap_dlopen(path, 0) == NULL && loads == 1);
     return 0;
   }
-  void* java = __dlopen(path, 0);
+  void* java = __wrap_dlopen(path, 0);
   assert(java && loads == 1);
   snprintf(expected, sizeof(expected), "%s/assets/java17/libkodi-java.sprx", argv[1]);
   assert(!strcmp(loaded, expected));
   assert(!strcmp(folder, argv[1]));
-  assert(__dlsym(java, "JNI_CreateJavaVM") == &java_function);
+  assert(__wrap_dlsym(java, "JNI_CreateJavaVM") == &java_function);
   assert(!strcmp(asked, "JNI_CreateJavaVM"));
-  assert(__dlsym(java, "nothing") == NULL && __dlerror());
-  assert(__dlsym(NULL, "JNI_CreateJavaVM") == NULL);
+  assert(__wrap_dlsym(java, "nothing") == NULL && __wrap_dlerror());
+  assert(__wrap_dlsym(NULL, "JNI_CreateJavaVM") == NULL);
   log_to("Java says hello");
   assert(strstr(logged, "Java says hello\n"));
   /* Java cannot be started twice in one process, so it stays loaded between discs. */
-  assert(__dlclose(java) == 0);
-  assert(__dlopen(path, 0) == java && loads == 1);
+  assert(__wrap_dlclose(java) == 0 && console_closes == 1);
+  assert(__wrap_dlopen(path, 0) == java && loads == 1);
   return 0;
 }
 """
@@ -138,6 +161,13 @@ class JavaModuleTest(unittest.TestCase):
 
     def test_a_module_without_the_entry_points_is_not_used(self):
         self.check("incomplete")
+
+    def test_the_program_uses_it_in_place_of_the_consoles(self):
+        # Without --wrap the console's own dlopen() is the one linked, and Java is never found.
+        package = (ROOT / "tools/ps5/scripts/package.sh").read_text()
+        link = next(line for line in package.splitlines() if "--whole-archive @" in line)
+        for name in ("dlopen", "dlsym", "dlclose", "dlerror"):
+            self.assertIn(f"--wrap={name} ", link)
 
 
 if __name__ == "__main__":
