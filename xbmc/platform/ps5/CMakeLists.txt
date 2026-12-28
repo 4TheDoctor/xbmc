@@ -7,6 +7,7 @@ set(SOURCES AppDirectory.cpp
             ElevationIpc.cpp
             GPUInfoPS5.cpp
             MemUtils.cpp
+            MountList.cpp
             PlatformPS5.cpp
             PS5InterfaceForCLog.cpp
             SandboxPS5.cpp
