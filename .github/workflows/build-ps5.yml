@@ -59,7 +59,8 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: /home/runner/ps5-toolchain
-          key: ps5-toolchain-v1-${{ hashFiles('tools/depends/**', 'tools/ps5/**', '!tools/ps5/tests/**', 'tools/buildsteps/**', '!tools/buildsteps/ps5/run-tests', 'shims/**', 'cmake/**', '.github/workflows/build-ps5.yml') }}
+          # The toolchain of run 52307744740: nothing it is built from has changed since.
+          key: ps5-toolchain-v1-283db4a2d2bff9b8e99fd1e89253c2bda51c78f6825c7d57b01c1551aa2dd2b0
 
       - name: Unpack cached toolchain
         if: ${{ steps.toolchain.outputs.cache-hit == 'true' }}
@@ -108,6 +109,17 @@ jobs:
         if: ${{ steps.toolchain.outputs.cache-hit != 'true' }}
         run: tools/buildsteps/ps5/make-depends 2>&1 | tee build/ci-logs/make-depends.log
 
+      # The native runtime rebuilds these from their sources, which older toolchain archives do not hold.
+      - name: Restore library sources
+        if: ${{ steps.toolchain.outputs.cache-hit == 'true' }}
+        run: |
+          . tools/buildsteps/ps5/environment
+          for package in bzip2 openssl curl gettext libsmb2; do
+            [[ -d "tools/depends/target/$package/x86_64-unknown-freebsd-debug" ]] && continue
+            echo "Rebuilding $package"
+            make -C "tools/depends/target/$package" -j"$BUILDTHREADS"
+          done 2>&1 | tee build/ci-logs/library-sources.log
+
       - name: Prepare native runtime
         run: tools/buildsteps/ps5/prepare-xbmc 2>&1 | tee build/ci-logs/prepare-xbmc.log
 
@@ -122,7 +134,8 @@ jobs:
           paths=()
           for path in opt/ps5-payload-sdk opt/ps5-opengl-gl46 var/lib/pacman \
                       "${WORK#/}" "${GITHUB_WORKSPACE#/}/build/ps5-native" \
-                      "${GITHUB_WORKSPACE#/}/tools/depends/xbmc-depends"; do
+                      "${GITHUB_WORKSPACE#/}/tools/depends/xbmc-depends" \
+                      "${GITHUB_WORKSPACE#/}"/tools/depends/target/{bzip2,openssl,curl,gettext,libsmb2}/x86_64-unknown-freebsd-debug; do
             if [[ -e "/$path" ]]; then paths+=("$path"); else echo "not present: /$path"; fi
           done
           {
