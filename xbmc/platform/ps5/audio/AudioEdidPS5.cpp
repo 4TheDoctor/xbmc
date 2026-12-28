@@ -13,6 +13,7 @@
 #include <cstddef>
 #include <cstring>
 #include <mutex>
+#include <numeric>
 #include <utility>
 
 namespace KODI::PLATFORM::PS5
@@ -103,15 +104,17 @@ HdmiAudioCapabilities QueryAudioEdidPS5()
   if (!capabilities.valid)
   {
     CLog::Log(LOGERROR, "PS5 audio EDID: {}", capabilities.reason);
-    // Once per run: the block count and the eight header bytes show how the
-    // firmware laid the reply out. Nothing that identifies the display.
+    // Once per run: the block count, the eight header bytes, the extension
+    // count and the base block's byte sum show how the firmware laid the reply
+    // out. Nothing that identifies the display.
     static bool envelopeLogged = false;
     if (!std::exchange(envelopeLogged, true))
       CLog::Log(LOGINFO,
                 "PS5 audio EDID: reply starts {:02x} | {:02x} {:02x} {:02x} {:02x} {:02x} "
-                "{:02x} {:02x} {:02x}",
+                "{:02x} {:02x} {:02x} | extensions {} | base block sum {:02x}",
                 buffer.data[0], buffer.data[1], buffer.data[2], buffer.data[3], buffer.data[4],
-                buffer.data[5], buffer.data[6], buffer.data[7], buffer.data[8]);
+                buffer.data[5], buffer.data[6], buffer.data[7], buffer.data[8], buffer.data[127],
+                std::accumulate(buffer.data.begin() + 1, buffer.data.begin() + 129, 0u) & 0xff);
   }
   else
     CLog::Log(LOGINFO, "PS5 audio EDID: validated {} returned blocks, {} audio descriptors; "

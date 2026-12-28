@@ -6,6 +6,8 @@
 #include "AudioCapabilitiesPS5.h"
 
 #include <algorithm>
+#include <array>
+#include <numeric>
 #include <utility>
 
 namespace KODI::PLATFORM::PS5
@@ -201,7 +203,21 @@ HdmiAudioCapabilities ParseAvSettingEdidAudioCapabilities(std::span<const uint8_
     return Unknown("AvSetting returned no EDID blocks");
   if (blockCount > maximumBlocks)
     return Unknown("Invalid AvSetting EDID block count");
-  return ParseEdidAudioCapabilities(data.subspan(1, blockCount * blockSize));
+
+  std::array<uint8_t, maximumBlocks * blockSize> edid;
+  std::ranges::copy(data.subspan(1), edid.begin());
+  // Some firmware returns a nonzero first header byte (09 ff ff ff ff ff ff 00).
+  // Restore the constant when the rest of the header is intact. The checksum
+  // must still hold, either for the restored block or for the block as received.
+  constexpr std::array<uint8_t, 7> headerTail{0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0};
+  if (edid[0] != 0 && std::equal(headerTail.begin(), headerTail.end(), edid.begin() + 1))
+  {
+    const unsigned int sum = std::accumulate(edid.begin(), edid.begin() + blockSize, 0u);
+    if ((sum & 0xff) == 0)
+      edid[blockSize - 1] = static_cast<uint8_t>(edid[blockSize - 1] + edid[0]);
+    edid[0] = 0;
+  }
+  return ParseEdidAudioCapabilities(std::span(edid).first(blockCount * blockSize));
 }
 
 HdmiAudioCapabilities ParseNativeAudioMonitorCapabilities(

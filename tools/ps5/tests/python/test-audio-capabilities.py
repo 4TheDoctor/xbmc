@@ -413,8 +413,31 @@ void AvSettingEdidCapabilities()
   {
     auto corrupted = envelope;
     corrupted[offset] ^= 1;
+    // The first header byte is a constant and is restored.
+    if (offset == 1)
+      assert(ParseAvSettingEdidAudioCapabilities(corrupted).valid);
+    else
+      Unknown(ParseAvSettingEdidAudioCapabilities(corrupted));
+  }
+  // Firmware 14.42 returns 04 | 09 ff ff ff ff ff ff 00.
+  auto patchedHeader = envelope;
+  patchedHeader[0] = 4;
+  for (unsigned int first = 1; first <= 255; ++first)
+  {
+    patchedHeader[1] = static_cast<uint8_t>(first);
+    const auto parsed = ParseAvSettingEdidAudioCapabilities(patchedHeader);
+    assert(parsed.valid && parsed.codecs[ac3] == AudioCapability::SUPPORTED);
+  }
+  patchedHeader[1] = 9;
+  for (std::size_t offset = 2; offset <= good.size(); ++offset)
+  {
+    auto corrupted = patchedHeader;
+    corrupted[offset] ^= 1;
     Unknown(ParseAvSettingEdidAudioCapabilities(corrupted));
   }
+  // The same reply with a checksum that covers the changed byte.
+  Checksum(std::span(patchedHeader).subspan(1, 128));
+  assert(ParseAvSettingEdidAudioCapabilities(patchedHeader).valid);
   std::fill(envelope.begin() + 257, envelope.end(), 0xa5);
   assert(ParseAvSettingEdidAudioCapabilities(envelope).valid);
   std::array<uint8_t, 384> nativeMonitor{};
