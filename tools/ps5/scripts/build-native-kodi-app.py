@@ -31,6 +31,10 @@ NETWORK_SYMBOLS = {"__h_errno", "getaddrinfo", "freeaddrinfo", "getnameinfo",
                    "gai_strerror", "gethostname", "gethostbyname"}
 
 
+# Replaced by the title's own sources: pipe_fallback.c, stdio_tee.c and java_module.c.
+LOCAL_WRAPS = ["pipe", "fcntl", "write", "dlopen", "dlsym", "dlclose", "dlerror"]
+
+
 def require(condition, message):
     if not condition:
         raise ValueError(message)
@@ -394,7 +398,7 @@ def _build(app, sdk, native_tool, output, log):
     # Use the ordinary ELF linker, as the shared runtime builders do.
     linker = shutil.which("ld.lld")
     require(linker is not None, "missing ld.lld")
-    wraps = inputs["wrap_symbols"] + ["pipe", "fcntl", "write"]
+    wraps = inputs["wrap_symbols"] + LOCAL_WRAPS
     require(len(set(wraps)) == len(wraps), "local/runtime wrap collision")
     command = [str(linker), "-shared", "--soname=" + MODULE + ".sprx",
                "--hash-style=sysv", "-z", "now", "-z", "max-page-size=0x4000",

@@ -2,10 +2,13 @@
 """Check that Java is opened through dlopen(), once, from the folder JAVA_HOME names, and that the rest is the console's."""
 # SPDX-License-Identifier: GPL-2.0-or-later
 
+import importlib.util
 import ps5_test_paths
 from pathlib import Path
+import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -164,9 +167,16 @@ class JavaModuleTest(unittest.TestCase):
 
     def test_the_program_uses_it_in_place_of_the_consoles(self):
         # Without --wrap the console's own dlopen() is the one linked, and Java is never found.
+        # The program is linked by build-native-kodi-app.py; package.sh keeps the same list for its own link.
+        script = ROOT / "tools/ps5/scripts/build-native-kodi-app.py"
+        sys.path.insert(0, str(script.parent))
+        spec = importlib.util.spec_from_file_location("build_native_kodi_app", script)
+        builder = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(builder)
         package = (ROOT / "tools/ps5/scripts/package.sh").read_text()
         link = next(line for line in package.splitlines() if "--whole-archive @" in line)
-        for name in ("dlopen", "dlsym", "dlclose", "dlerror"):
+        for name in re.findall(r"__real_(\w+)\(", (ROOT / "shims/native-app/java_module.c").read_text()):
+            self.assertIn(name, builder.LOCAL_WRAPS)
             self.assertIn(f"--wrap={name} ", link)
 
 
