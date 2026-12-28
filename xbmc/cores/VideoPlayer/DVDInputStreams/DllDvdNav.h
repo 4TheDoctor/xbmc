@@ -112,9 +112,21 @@ public:
   virtual int8_t dvdnav_is_domain_vts(dvdnav_t *self) = 0;
 };
 
+#if defined(TARGET_PS5)
+// A PS5 title cannot dlopen() a plain .so, so libdvdnav is linked into the app
+// and every method binds to its function directly. The cast mirrors dlsym():
+// a few declarations here differ from libdvdnav's own in constness.
+#pragma push_macro("RESOLVE_METHOD")
+#undef RESOLVE_METHOD
+#define RESOLVE_METHOD(method) m_##method = reinterpret_cast<decltype(m_##method)>(&::method);
+#endif
+
 class DllDvdNav : public DllDynamic, DllDvdNavInterface
 {
   DECLARE_DLL_WRAPPER(DllDvdNav, DLL_PATH_LIBDVDNAV)
+#if defined(TARGET_PS5)
+  bool Load() override { return ResolveExports(); }
+#endif
 
   DEFINE_METHOD2(dvdnav_status_t, dvdnav_open, (dvdnav_t **p1, const char *p2))
   DEFINE_METHOD3(dvdnav_status_t, dvdnav_open_stream, (dvdnav_t **p1, void *p2, dvdnav_stream_cb *p3))
@@ -301,3 +313,7 @@ class DllDvdNav : public DllDynamic, DllDvdNavInterface
     RESOLVE_METHOD(dvdnav_is_domain_vts)
     END_METHOD_RESOLVE()
 };
+
+#if defined(TARGET_PS5)
+#pragma pop_macro("RESOLVE_METHOD")
+#endif

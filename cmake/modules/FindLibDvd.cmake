@@ -25,4 +25,9 @@ if(NOT TARGET ${APP_NAME_LC}::${CMAKE_FIND_PACKAGE_NAME})
 
   add_library(${APP_NAME_LC}::${CMAKE_FIND_PACKAGE_NAME} INTERFACE IMPORTED)
   add_dependencies(${APP_NAME_LC}::${CMAKE_FIND_PACKAGE_NAME} LIBRARY::LibDvdNav)
+
+  # No dlopen()-ed wrapper on PS5: link the static libraries into the app
+  if(CORE_SYSTEM_NAME STREQUAL ps5)
+    target_link_libraries(${APP_NAME_LC}::${CMAKE_FIND_PACKAGE_NAME} INTERFACE LIBRARY::LibDvdNav ${_dvdlibs})
+  endif()
 endif()

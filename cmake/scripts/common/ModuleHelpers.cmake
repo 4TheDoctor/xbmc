@@ -1017,6 +1017,11 @@ function(create_mesonbuiltin)
 
     set(input "${CMAKE_${cmake_flag_name}} ${${${CMAKE_FIND_PACKAGE_NAME}_MODULE}_${cmake_flag_name}}")
     string(STRIP "${input}" input)
+    if(CORE_SYSTEM_NAME STREQUAL ps5)
+      # The toolchain quotes the native SDK's include path for a shell. Meson hands
+      # each argument over as it is, so the quotes would become part of the path.
+      string(REPLACE "\"" "" input "${input}")
+    endif()
     if(input STREQUAL "")
       string(APPEND output_string "${meson_label_name} = []\n")
     else()

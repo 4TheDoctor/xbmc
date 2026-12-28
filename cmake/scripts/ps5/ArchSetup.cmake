@@ -96,7 +96,9 @@ set(ENABLE_UPNP        ON  CACHE BOOL "Platinum builds fine on POSIX")
 # FMT is in pacbrew, but its CMake package config does not resolve from the
 # host and Kodi then silently ends up without a kodi::Fmt target; spdlog is
 # built internally anyway and must match, so build both.
-foreach(_dep CROSSGUID EXIV2 FLATBUFFERS FMT FSTRCMP LZO2 NLOHMANNJSON PCRE2 SPDLOG TAGLIB)
+# BLURAY and UDFREAD give bluray:// discs and their HDMV menus, from a network
+# share or an image; they do not need the console's drive (ENABLE_OPTICAL).
+foreach(_dep BLURAY CROSSGUID EXIV2 FLATBUFFERS FMT FSTRCMP LZO2 NLOHMANNJSON PCRE2 SPDLOG TAGLIB UDFREAD)
   set(ENABLE_INTERNAL_${_dep} ON CACHE BOOL "PS5: not in pacbrew-repo, build internally" FORCE)
 endforeach()
 unset(_dep)

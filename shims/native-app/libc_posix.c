@@ -7,6 +7,7 @@
  */
 #include <errno.h>
 #include <fcntl.h>
+#include <fstab.h>
 #include <langinfo.h>
 #include <netdb.h>
 #include <pwd.h>
@@ -703,6 +704,14 @@ int readdir_r(DIR* d, struct dirent* entry, struct dirent** result)
   *result = entry;
   errno = saved;
   return 0;
+}
+
+/* There is no /etc/fstab. libdvdread asks which device a DVD folder is mounted
+ * from, to read its CSS keys; "none" makes it read the folder as plain files. */
+struct fstab* getfsfile(const char* path)
+{
+  (void)path;
+  return NULL;
 }
 
 void rewinddir(DIR* d)
