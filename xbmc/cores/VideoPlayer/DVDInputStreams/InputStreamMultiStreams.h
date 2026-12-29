@@ -10,6 +10,8 @@
 
 #include "DVDInputStream.h"
 
+#include <map>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -28,4 +30,5 @@ public:
 
 protected:
   std::vector<InputStreamPtr> m_InputStreams;    // input streams for current playing file
+  std::map<InputStreamPtr, double> m_timeShifts; // how much later each one plays, in DVD_TIME_BASE
 };

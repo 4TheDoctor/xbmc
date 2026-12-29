@@ -9,12 +9,37 @@
 #include "InputStreamMultiSource.h"
 
 #include "DVDFactoryInputStream.h"
+#include "DVDInputStreamFile.h"
+#include "cores/VideoPlayer/Interface/TimingConstants.h"
+#include "filesystem/IFileTypes.h"
+#include "network/NetworkFileItemClassify.h"
+#include "utils/StringUtils.h"
 #include "utils/log.h"
 
 #include <algorithm>
+#include <cstdlib>
 #include <map>
+#include <memory>
 
+using namespace KODI;
 using namespace XFILE;
+
+namespace
+{
+/*! \brief How much later than the video an audio file plays, in DVD_TIME_BASE. The item says it in
+ *  whole milliseconds, next to the file's name: CVariant reads neither a sign nor decimals from text.
+ */
+double GetTimeShift(const CFileItem& item, const std::string& filename)
+{
+  std::string key{"externalaudio:1"};
+  for (unsigned int i = 1; item.HasProperty(key); key = StringUtils::Format("externalaudio:{}", ++i))
+  {
+    if (item.GetProperty(key).asString() == filename)
+      return DVD_MSEC_TO_TIME(std::atoi(item.GetProperty(key + ":shift").asString().c_str()));
+  }
+  return 0.0;
+}
+} // namespace
 
 CInputStreamMultiSource::CInputStreamMultiSource(IVideoPlayer* pPlayer, const CFileItem& fileitem, const std::vector<std::string>& filenames) : InputStreamMultiStreams(DVDSTREAM_TYPE_MULTIFILES, fileitem),
   m_pPlayer(pPlayer),
@@ -36,6 +61,7 @@ void CInputStreamMultiSource::Abort()
 void CInputStreamMultiSource::Close()
 {
   m_InputStreams.clear();
+  m_timeShifts.clear();
   CDVDInputStream::Close();
 }
 
@@ -106,7 +132,13 @@ bool CInputStreamMultiSource::Open()
   {
     CFileItem fileitem = CFileItem(m_filenames[i], false);
     fileitem.SetMimeTypeForInternetFile();
-    InputStreamPtr inputstream(CDVDFactoryInputStream::CreateInputStream(m_pPlayer, fileitem));
+    InputStreamPtr inputstream;
+    // Each file with a cache takes the whole cache size again, more than a console has to spare
+    if (i > 0 && NETWORK::IsInternetStream(fileitem))
+      inputstream = std::make_shared<CDVDInputStreamFile>(
+          fileitem, READ_TRUNCATED | READ_BITRATE | READ_NO_CACHE);
+    else
+      inputstream = CDVDFactoryInputStream::CreateInputStream(m_pPlayer, fileitem);
     if (!inputstream)
     {
       CLog::Log(LOGERROR,
@@ -121,6 +153,8 @@ bool CInputStreamMultiSource::Open()
       continue;
     }
     m_InputStreams.push_back(inputstream);
+    if (i > 0)
+      m_timeShifts[inputstream] = GetTimeShift(m_item, m_filenames[i]);
   }
   return !m_InputStreams.empty();
 }

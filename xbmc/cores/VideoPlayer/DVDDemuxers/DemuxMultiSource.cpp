@@ -15,6 +15,8 @@
 #include "cores/VideoPlayer/Interface/TimingConstants.h"
 #include "utils/log.h"
 
+#include <algorithm>
+
 
 CDemuxMultiSource::CDemuxMultiSource() = default;
 
@@ -162,13 +164,33 @@ DemuxPacket* CDemuxMultiSource::Read()
   if (m_demuxerQueue.empty())
     return NULL;
 
+  const double lastTime = m_demuxerQueue.top().first;
   DemuxPtr currentDemuxer = m_demuxerQueue.top().second;
   m_demuxerQueue.pop();
 
   if (!currentDemuxer)
     return NULL;
 
+  const double shift = GetTimeShift(currentDemuxer);
   DemuxPacket* packet = currentDemuxer->Read();
+  if (packet && shift != 0.0)
+  {
+    const auto shifted = [shift](double time)
+    { return time == DVD_NOPTS_VALUE ? time : time + shift; };
+
+    // What would play before the video starts is never heard
+    while (packet && packet->pts != DVD_NOPTS_VALUE && shifted(packet->pts) < 0.0)
+    {
+      CDVDDemuxUtils::FreeDemuxPacket(packet);
+      packet = currentDemuxer->Read();
+    }
+    if (packet)
+    {
+      packet->pts = shifted(packet->pts);
+      packet->dts = shifted(packet->dts);
+    }
+  }
+
   if (packet)
   {
     double readTime = 0;
@@ -176,6 +198,9 @@ DemuxPacket* CDemuxMultiSource::Read()
       readTime = packet->dts;
     else
       readTime = packet->pts;
+    // An empty packet has no time, which counts as the latest there is: keep the demuxer's turn
+    if (readTime == DVD_NOPTS_VALUE)
+      readTime = lastTime;
     m_demuxerQueue.emplace(readTime, currentDemuxer);
   }
   else
@@ -202,9 +227,17 @@ bool CDemuxMultiSource::SeekTime(double time, bool backwards, double* startpts)
   bool ret = false;
   for (auto& iter : m_demuxerMap)
   {
-    if (iter.second->SeekTime(time, false, startpts))
+    // Always back to the keyframe before: ahead of it the video would land seconds after the audio,
+    // whose packets are all keyframes. The player drops what comes before the time asked for.
+    const double shift = GetTimeShift(iter.second);
+    double pts = DVD_NOPTS_VALUE;
+    if (iter.second->SeekTime(std::max(0.0, time - shift * 1000.0 / DVD_TIME_BASE), true, &pts))
     {
-      demuxerQueue.emplace(*startpts, iter.second);
+      if (pts != DVD_NOPTS_VALUE)
+        pts += shift;
+      demuxerQueue.emplace(pts == DVD_NOPTS_VALUE ? -1.0 : pts, iter.second);
+      if (startpts && !ret)
+        *startpts = pts;
       CLog::Log(LOGDEBUG, "{} - starting demuxer from: {:f}", __FUNCTION__, time);
       ret = true;
     }
@@ -215,6 +248,16 @@ bool CDemuxMultiSource::SeekTime(double time, bool backwards, double* startpts)
   }
   m_demuxerQueue = demuxerQueue;
   return ret;
+}
+
+double CDemuxMultiSource::GetTimeShift(const DemuxPtr& demuxer) const
+{
+  const auto input = m_DemuxerToInputStreamMap.find(demuxer);
+  if (!m_pInput || input == m_DemuxerToInputStreamMap.end())
+    return 0.0;
+
+  const auto shift = m_pInput->m_timeShifts.find(input->second);
+  return shift == m_pInput->m_timeShifts.end() ? 0.0 : shift->second;
 }
 
 void CDemuxMultiSource::SetMissingStreamDetails(const DemuxPtr& demuxer)
