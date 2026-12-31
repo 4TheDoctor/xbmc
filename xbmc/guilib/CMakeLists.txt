@@ -176,9 +176,11 @@ if(TARGET ${APP_NAME_LC}::OpenGl OR TARGET ${APP_NAME_LC}::OpenGLES)
 
   if(TARGET ${APP_NAME_LC}::OpenGl)
     list(APPEND SOURCES GUIFontTTFGL.cpp
+                        GUIGlassGL.cpp
                         GUITextureGL.cpp
                         TextureGL.cpp)
     list(APPEND HEADERS GUIFontTTFGL.h
+                        GUIGlassGL.h
                         GUITextureGL.h
                         TextureGL.h)
   endif()

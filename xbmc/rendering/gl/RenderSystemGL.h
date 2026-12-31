@@ -30,6 +30,7 @@ enum class ShaderMethodGL
   SM_FONTS_SHADER_CLIP,
   SM_TEXTURE_NOBLEND,
   SM_MULTI_BLENDCOLOR,
+  SM_GLASS,
   SM_MAX
 };
 
@@ -56,12 +57,15 @@ private:
       {ShaderMethodGL::SM_FONTS_SHADER_CLIP, "fonts with vertex shader based clipping"},
       {ShaderMethodGL::SM_TEXTURE_NOBLEND, "texture no blending"},
       {ShaderMethodGL::SM_MULTI_BLENDCOLOR, "multi blend colour"},
+      {ShaderMethodGL::SM_GLASS, "glass"},
   });
 
   static_assert(static_cast<size_t>(ShaderMethodGL::SM_MAX) == ShaderMethodGLMap.size(),
                 "ShaderMethodGLMap doesn't match the size of ShaderMethodGL, did you forget to "
                 "add/remove a mapping?");
 };
+
+class CGUIGlassGL;
 
 class CRenderSystemGL : public CRenderSystemBase
 {
@@ -124,6 +128,14 @@ public:
   GLint ShaderGetClip();
   GLint ShaderGetCoordStep();
 
+  /*!
+   * \brief Draw a drop of glass lit by what is on the screen (CGUIGlassGL).
+   * \param rect the box, in pixels of the screen
+   * \param alpha how much of the glass is there, 0 to 1
+   * \return false if this system cannot draw it
+   */
+  bool DrawGlass(const CRect& rect, float alpha, float depth);
+
 protected:
   virtual void SetVSyncImpl(bool enable) = 0;
   virtual void PresentRenderImpl(bool rendered) = 0;
@@ -145,4 +157,5 @@ protected:
   std::map<ShaderMethodGL, std::unique_ptr<CGLShader>> m_pShader;
   ShaderMethodGL m_method = ShaderMethodGL::SM_DEFAULT;
   GLuint m_vertexArray = GL_NONE;
+  std::unique_ptr<CGUIGlassGL> m_glass;
 };

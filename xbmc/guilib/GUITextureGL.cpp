@@ -16,9 +16,17 @@
 #include "utils/log.h"
 #include "windowing/WinSystem.h"
 
+#include <algorithm>
 #include <cstddef>
+#include <string_view>
 
 #include "PlatformDefs.h"
+
+namespace
+{
+// A picture with this name is drawn as a drop of glass, lit by what is on the screen
+constexpr std::string_view GLASS = "live-glass.png";
+} // namespace
 
 void CGUITextureGL::Register()
 {
@@ -58,6 +66,12 @@ void CGUITextureGL::Begin(KODI::UTILS::COLOR::Color color)
   m_col[2] = KODI::UTILS::GL::GetChannelFromARGB(KODI::UTILS::GL::ColorChannel::B, color);
   m_col[3] = KODI::UTILS::GL::GetChannelFromARGB(KODI::UTILS::GL::ColorChannel::A, color);
 
+  m_packedVertices.clear();
+  m_idx.clear();
+  m_glass = GetFileName().ends_with(GLASS);
+  if (m_glass)
+    return;
+
   bool hasAlpha = m_texture.m_textures[m_currentFrame]->HasAlpha() || m_col[3] < 255;
 
   if (m_diffuse.size())
@@ -96,13 +110,23 @@ void CGUITextureGL::Begin(KODI::UTILS::COLOR::Color color)
   {
     glDisable(GL_BLEND);
   }
-
-  m_packedVertices.clear();
-  m_idx.clear();
 }
 
 void CGUITextureGL::End()
 {
+  if (m_glass)
+  {
+    if (!m_packedVertices.empty() && m_col[3] > 0)
+    {
+      const auto [left, right] = std::ranges::minmax(m_packedVertices, {}, &PackedVertex::x);
+      const auto [top, bottom] = std::ranges::minmax(m_packedVertices, {}, &PackedVertex::y);
+      if (m_renderSystem->DrawGlass(CRect(left.x, top.y, right.x, bottom.y), m_col[3] / 255.0f,
+                                    m_depth))
+        CRenderSystemBase::m_GUIElementCount++;
+    }
+    return;
+  }
+
   if (!m_packedVertices.empty())
   {
     GLint posLoc  = m_renderSystem->ShaderGetPos();

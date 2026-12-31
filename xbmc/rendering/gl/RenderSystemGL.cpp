@@ -10,6 +10,7 @@
 
 #include "ServiceBroker.h"
 #include "URL.h"
+#include "guilib/GUIGlassGL.h"
 #include "guilib/GUITextureGL.h"
 #include "platform/MessagePrinter.h"
 #include "rendering/GLExtensions.h"
@@ -251,6 +252,7 @@ bool CRenderSystemGL::DestroyRenderSystem()
     glDeleteVertexArrays(1, &m_vertexArray);
   }
 
+  m_glass.reset();
   ReleaseShaders();
   m_bRenderCreated = false;
 
@@ -793,6 +795,15 @@ void CRenderSystemGL::InitialiseShaders()
     m_pShader[ShaderMethodGL::SM_MULTI_BLENDCOLOR].reset();
     CLog::Log(LOGERROR, "GUI Shader gl_shader_frag_multi_blendcolor.glsl - compile and link failed");
   }
+
+  m_pShader[ShaderMethodGL::SM_GLASS] =
+      std::make_unique<CGLShader>("gl_shader_frag_glass.glsl", defines);
+  if (!m_pShader[ShaderMethodGL::SM_GLASS]->CompileAndLink())
+  {
+    m_pShader[ShaderMethodGL::SM_GLASS]->Free();
+    m_pShader[ShaderMethodGL::SM_GLASS].reset();
+    CLog::Log(LOGERROR, "GUI Shader gl_shader_frag_glass.glsl - compile and link failed");
+  }
 }
 
 void CRenderSystemGL::ReleaseShaders()
@@ -828,6 +839,10 @@ void CRenderSystemGL::ReleaseShaders()
   if (m_pShader[ShaderMethodGL::SM_MULTI_BLENDCOLOR])
     m_pShader[ShaderMethodGL::SM_MULTI_BLENDCOLOR]->Free();
   m_pShader[ShaderMethodGL::SM_MULTI_BLENDCOLOR].reset();
+
+  if (m_pShader[ShaderMethodGL::SM_GLASS])
+    m_pShader[ShaderMethodGL::SM_GLASS]->Free();
+  m_pShader[ShaderMethodGL::SM_GLASS].reset();
 }
 
 void CRenderSystemGL::EnableShader(ShaderMethodGL method)
@@ -841,6 +856,21 @@ void CRenderSystemGL::EnableShader(ShaderMethodGL method)
   {
     CLog::Log(LOGERROR, "Invalid GUI Shader selected {}", method);
   }
+}
+
+bool CRenderSystemGL::DrawGlass(const CRect& rect, float alpha, float depth)
+{
+  if (!m_pShader[ShaderMethodGL::SM_GLASS])
+    return false;
+  if (!m_glass)
+    m_glass = std::make_unique<CGUIGlassGL>();
+
+  EnableShader(ShaderMethodGL::SM_GLASS);
+  glUniform1f(ShaderGetDepth(), depth);
+  const bool drawn = m_glass->Draw(m_pShader[ShaderMethodGL::SM_GLASS]->ProgramHandle(), rect.x1,
+                                   rect.y1, rect.x2, rect.y2, m_width, m_height, alpha);
+  DisableShader();
+  return drawn;
 }
 
 void CRenderSystemGL::DisableShader()

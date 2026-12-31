@@ -56,5 +56,6 @@ private:
   std::vector<PackedVertex> m_packedVertices;
   std::vector<GLushort> m_idx;
   CRenderSystemGL *m_renderSystem;
+  bool m_glass{false}; // drawn as glass instead of its picture
 };
 
