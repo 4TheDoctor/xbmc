@@ -13,6 +13,7 @@
 #include <cstdlib>
 
 #include "HdrOutputPS5.h"
+#include "SceneTargetPS5.h"
 #include "utils/HDRCapabilities.h"
 #include "WinSystemPS5.h"
 #include "rendering/gl/RenderSystemGL.h"
@@ -103,6 +104,7 @@ private:
   std::chrono::steady_clock::time_point m_nextVrrPresent{}; // VRR presentation cadence
   std::chrono::steady_clock::time_point m_lastLinkCheck{};  // VRR link re-check (2 s)
   KODI::PLATFORM::PS5::CHdrOutputPS5 m_hdr;
+  KODI::PLATFORM::PS5::CSceneTargetPS5 m_scene; // the frame, while a skin shows glass
   void UpdateHdrMenuMode(); // settings: the menu in HDR, and its brightness
   std::chrono::steady_clock::time_point m_lastHdrMenuCheck{};
 

@@ -93,6 +93,8 @@ bool CWinSystemPS5GLContext::DestroyWindowSystem()
 {
   CDVDFactoryCodec::ClearHWAccels();
   VIDEOPLAYER::CRendererFactory::ClearRenderer();
+  if (m_eglContext.HasContext())
+    m_scene.Release();
   m_eglContext.Destroy();
   return CWinSystemPS5::DestroyWindowSystem();
 }
@@ -279,6 +281,8 @@ bool CWinSystemPS5GLContext::BeginRender()
   }
   const bool ok = CRenderSystemGL::BeginRender();
   UpdateHdrMenuMode();
+  // Glass reads the frame drawn so far, so that has to be a texture. In HDR it already is.
+  m_scene.Begin(!m_hdr.IsActive() && IsGlassInUse(), m_nWidth, m_nHeight);
   m_hdr.BindTarget(m_nWidth, m_nHeight); // HDR: the frame renders into the 10-bit target
   if (m_stats)
     FrameGpuStamp(0);
@@ -448,6 +452,7 @@ void CWinSystemPS5GLContext::PresentRender(bool rendered, bool videoLayer)
     const auto beforePack = m_stats ? std::chrono::steady_clock::now()
                                     : std::chrono::steady_clock::time_point{};
     m_hdr.Pack(m_nWidth, m_nHeight); // HDR: the packed 10-bit words into the real framebuffer
+    m_scene.Show(); // glass: the frame's own picture into the real framebuffer
     if (m_stats)
     {
       m_statPackMs +=

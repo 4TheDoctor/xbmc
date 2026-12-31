@@ -13,6 +13,7 @@
 #include "utils/ColorUtils.h"
 #include "utils/Map.h"
 
+#include <chrono>
 #include <map>
 #include <memory>
 
@@ -136,6 +137,9 @@ public:
    */
   bool DrawGlass(const CRect& rect, float alpha, float depth);
 
+  //! True while a skin shows glass, and a little longer: the frame must be drawn into a texture then.
+  bool IsGlassInUse() const;
+
 protected:
   virtual void SetVSyncImpl(bool enable) = 0;
   virtual void PresentRenderImpl(bool rendered) = 0;
@@ -158,4 +162,5 @@ protected:
   ShaderMethodGL m_method = ShaderMethodGL::SM_DEFAULT;
   GLuint m_vertexArray = GL_NONE;
   std::unique_ptr<CGUIGlassGL> m_glass;
+  std::chrono::steady_clock::time_point m_lastGlass{};
 };

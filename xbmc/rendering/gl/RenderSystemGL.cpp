@@ -864,6 +864,7 @@ bool CRenderSystemGL::DrawGlass(const CRect& rect, float alpha, float depth)
     return false;
   if (!m_glass)
     m_glass = std::make_unique<CGUIGlassGL>();
+  m_lastGlass = std::chrono::steady_clock::now();
 
   EnableShader(ShaderMethodGL::SM_GLASS);
   glUniform1f(ShaderGetDepth(), depth);
@@ -871,6 +872,12 @@ bool CRenderSystemGL::DrawGlass(const CRect& rect, float alpha, float depth)
                                    rect.y1, rect.x2, rect.y2, m_width, m_height, alpha);
   DisableShader();
   return drawn;
+}
+
+bool CRenderSystemGL::IsGlassInUse() const
+{
+  return m_lastGlass.time_since_epoch().count() != 0 &&
+         std::chrono::steady_clock::now() - m_lastGlass < std::chrono::seconds(2);
 }
 
 void CRenderSystemGL::DisableShader()

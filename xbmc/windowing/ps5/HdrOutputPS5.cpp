@@ -8,6 +8,8 @@
 
 #include "HdrOutputPS5.h"
 
+#include "SceneTargetPS5.h"
+
 #include "cores/VideoPlayer/DVDCodecs/Video/DVDVideoCodec.h"
 #include "rendering/gl/GuiCompositeShaderGL.h"
 #include "utils/log.h"
@@ -80,7 +82,8 @@ GLuint Compile(GLenum type, const char* source)
 
 unsigned int KODI::PLATFORM::PS5::DefaultFramebuffer()
 {
-  return g_hdrOutput ? g_hdrOutput->DefaultFramebuffer() : 0;
+  const unsigned int hdr = g_hdrOutput ? g_hdrOutput->DefaultFramebuffer() : 0;
+  return hdr ? hdr : SceneFramebuffer();
 }
 
 bool KODI::PLATFORM::PS5::HdrOutputConvertsHlg()

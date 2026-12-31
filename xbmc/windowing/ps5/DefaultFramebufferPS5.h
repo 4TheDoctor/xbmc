@@ -9,7 +9,8 @@
 #pragma once
 
 // The framebuffer Kodi's GL code binds as the "default" one: 0 normally; the
-// 10-bit intermediate target while HDR output is active (HdrOutputPS5.cpp).
+// 10-bit intermediate target while HDR output is active (HdrOutputPS5.cpp), or the
+// picture the frame is drawn into while a skin shows glass (SceneTargetPS5.cpp).
 // Used by patch 0013 in cores/VideoPlayer/VideoRenderers/FrameBufferObject.cpp.
 namespace KODI::PLATFORM::PS5
 {

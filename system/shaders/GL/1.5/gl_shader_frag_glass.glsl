@@ -8,31 +8,51 @@
 
 #version 150
 
-// The drop of glass. Nothing here knows what is on the screen: it looks at the picture that is already drawn (`scene`, with its
-// smaller and smaller copies) and works out what light reaches each point of the glass, and from which side.
+// The drop of glass. Nothing here knows what is on the screen: it looks at the picture that is already drawn (as it is right
+// behind the glass, and whole but smaller and smaller) and works out what light reaches each point of the glass, and from which side.
 // Everything is measured on a screen 1080 lines high, whatever the real one has.
-uniform sampler2D m_samp0; // the picture, bottom line first
+uniform sampler2D m_samp0; // what is behind the glass, bottom line first
+uniform sampler2D m_samp1; // the whole picture 270 lines high, and every other half of it: 67, 16, 4
+uniform sampler2D m_samp2; // the halves in between: 135, 33, 8, 2
+uniform vec4 m_behind;     // which part of the screen m_samp0 is, in its own points: corner and size
+uniform vec4 m_areas[8];   // where each size is in its texture: corner and size
+uniform float m_scale;     // points of the real screen in each of ours
 uniform vec4 m_unicol;     // a: how much of the glass is there
 uniform vec2 m_screen;     // size of the screen
 uniform vec4 m_box;        // middle and half size of the glass
-uniform float m_fine;      // how many times the real screen halves until it has 1080 lines
 in vec2 m_cord0;           // where this point is on the screen, from the top
 out vec4 fragColor;
 
 const float ROUND = 3.0;  // the corner: the same soft curve everywhere
 
-vec3 texel(vec2 p, float level)
+vec3 linear(vec3 c)
 {
-  vec3 c = textureLod(m_samp0, vec2(p.x, m_screen.y - p.y) / m_screen, level).rgb;
 #if defined(KODI_LIMITED_RANGE)
   c = clamp((c - 16.0 / 255.0) * 255.0 / 219.0, 0.0, 1.0);
 #endif
   return pow(c, vec3(2.2));
 }
 
-// Light, softer the bigger blur is; and what is right behind the glass, as sharp as the screen has it.
-vec3 look(vec2 p, float blur) { return texel(p, blur + m_fine); }
-vec3 see(vec2 p) { return texel(p, 0.0); }
+vec2 inside_of(vec4 area, vec2 part) { return area.xy + clamp(part * area.zw, vec2(0.5), area.zw - 0.5); }
+
+// Light, softer the bigger blur is. The two nearest sizes are never in the same texture.
+vec3 look(vec2 p, float blur)
+{
+  float level = clamp(blur - 2.0, 0.0, 7.0);   // the biggest one is our screen halved twice
+  int even = 2 * int(floor(level * 0.5 + 0.5)), odd = 2 * int(floor(level * 0.5)) + 1;
+  even = min(even, 6);
+  vec2 part = vec2(p.x, m_screen.y - p.y) / m_screen;
+  vec3 a = textureLod(m_samp1, inside_of(m_areas[even], part) / vec2(textureSize(m_samp1, 0)), 0.0).rgb;
+  vec3 b = textureLod(m_samp2, inside_of(m_areas[odd], part) / vec2(textureSize(m_samp2, 0)), 0.0).rgb;
+  return linear(mix(a, b, clamp(abs(level - float(even)), 0.0, 1.0)));
+}
+
+// What is right behind the glass, as sharp as the screen has it.
+vec3 see(vec2 p)
+{
+  vec2 at = vec2(p.x, m_screen.y - p.y) * m_scale - m_behind.xy;
+  return linear(textureLod(m_samp0, clamp(at, vec2(0.5), m_behind.zw - 0.5) / vec2(textureSize(m_samp0, 0)), 0.0).rgb);
+}
 
 // All the light that comes to p from the side n looks at: five ways out, each one looking wider the further it goes.
 vec3 light(vec2 p, vec2 n) {
