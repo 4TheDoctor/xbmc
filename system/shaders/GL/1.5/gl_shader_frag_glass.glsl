@@ -70,7 +70,7 @@ vec3 fill(vec2 p, vec2 n) {
 // Only what stands out from its surroundings is kept: an even poster leaves the glass quiet, a busy one breaks into glints.
 const float PRISM = 1.7, REACH = 520.0, SPLIT = 0.30, DEEP = 34.0;
 vec3 lens(vec2 p, vec2 h, float d, vec2 n) {
-  float u = clamp(1.0 - d / DEEP, 0.0, 1.0), right = smoothstep(0.10, 0.75, n.x);
+  float u = clamp(1.0 - d / DEEP, 0.0, 1.0), right = smoothstep(0.10, 0.75, n.x) * smoothstep(1.5, 3.0, h.x / h.y);   // only in a long box: in a square one the ways meet, like a fan
   if (u <= 0.0 || right <= 0.0) return vec3(0.0);
   // It begins to look past the near border of a poster at rest: that border is the same in all of them, and only shows as they pass.
   float far = 150.0 + REACH * pow(u, 1.4), blur = log2(far / 20.0) + 0.9;
