@@ -37,10 +37,18 @@ public:
    * \param x1,y1,x2,y2 the box, in pixels from the top left of the screen
    * \param width,height size of the screen, in pixels
    * \param alpha how much of the glass is there, 0 to 1
+   * \param clear how much is seen through it, 0 (tinted) to 1 (clear)
    * \return false if the picture is not a texture; nothing is drawn then
    */
-  bool Draw(
-      GLuint program, float x1, float y1, float x2, float y2, int width, int height, float alpha);
+  bool Draw(GLuint program,
+            float x1,
+            float y1,
+            float x2,
+            float y2,
+            int width,
+            int height,
+            float alpha,
+            float clear);
 
 private:
   struct Target

@@ -858,7 +858,7 @@ void CRenderSystemGL::EnableShader(ShaderMethodGL method)
   }
 }
 
-bool CRenderSystemGL::DrawGlass(const CRect& rect, float alpha, float depth)
+bool CRenderSystemGL::DrawGlass(const CRect& rect, float alpha, float clear, float depth)
 {
   if (!m_pShader[ShaderMethodGL::SM_GLASS])
     return false;
@@ -869,7 +869,8 @@ bool CRenderSystemGL::DrawGlass(const CRect& rect, float alpha, float depth)
   EnableShader(ShaderMethodGL::SM_GLASS);
   glUniform1f(ShaderGetDepth(), depth);
   const bool drawn = m_glass->Draw(m_pShader[ShaderMethodGL::SM_GLASS]->ProgramHandle(), rect.x1,
-                                   rect.y1, rect.x2, rect.y2, m_width, m_height, alpha);
+                                   rect.y1, rect.x2, rect.y2, m_width, m_height, alpha,
+                                   clear);
   DisableShader();
   return drawn;
 }

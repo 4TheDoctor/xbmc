@@ -24,7 +24,8 @@
 
 namespace
 {
-// A picture with this name is drawn as a drop of glass, lit by what is on the screen
+// A picture with this name is drawn as glass, lit by what is on the screen. How much red there is in its
+// colour says how clear the glass is.
 constexpr std::string_view GLASS = "live-glass.png";
 } // namespace
 
@@ -121,7 +122,7 @@ void CGUITextureGL::End()
       const auto [left, right] = std::ranges::minmax(m_packedVertices, {}, &PackedVertex::x);
       const auto [top, bottom] = std::ranges::minmax(m_packedVertices, {}, &PackedVertex::y);
       if (m_renderSystem->DrawGlass(CRect(left.x, top.y, right.x, bottom.y), m_col[3] / 255.0f,
-                                    m_depth))
+                                    m_col[0] / 255.0f, m_depth))
         CRenderSystemBase::m_GUIElementCount++;
     }
     return;

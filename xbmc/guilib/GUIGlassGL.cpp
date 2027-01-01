@@ -273,8 +273,15 @@ void CGUIGlassGL::Take(GLuint picture, const Area& behind, int width, int height
     glEnable(GL_DEPTH_TEST);
 }
 
-bool CGUIGlassGL::Draw(
-    GLuint program, float x1, float y1, float x2, float y2, int width, int height, float alpha)
+bool CGUIGlassGL::Draw(GLuint program,
+                       float x1,
+                       float y1,
+                       float x2,
+                       float y2,
+                       int width,
+                       int height,
+                       float alpha,
+                       float clear)
 {
   if (!program || m_failed || width <= 0 || height <= 0)
     return false;
@@ -333,7 +340,7 @@ bool CGUIGlassGL::Draw(
   glUniform1f(glGetUniformLocation(program, "m_scale"), scale);
   glUniform4f(glGetUniformLocation(program, "m_box"), (x1 + x2) / 2 / scale, (y1 + y2) / 2 / scale,
               (x2 - x1) / 2 / scale, (y2 - y1) / 2 / scale);
-  glUniform4f(glGetUniformLocation(program, "m_unicol"), 1.0f, 1.0f, 1.0f, alpha);
+  glUniform4f(glGetUniformLocation(program, "m_unicol"), clear, 1.0f, 1.0f, alpha);
 
   struct Vertex
   {

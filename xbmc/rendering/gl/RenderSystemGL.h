@@ -133,9 +133,10 @@ public:
    * \brief Draw a drop of glass lit by what is on the screen (CGUIGlassGL).
    * \param rect the box, in pixels of the screen
    * \param alpha how much of the glass is there, 0 to 1
+   * \param clear how much is seen through it, 0 (tinted) to 1 (clear)
    * \return false if this system cannot draw it
    */
-  bool DrawGlass(const CRect& rect, float alpha, float depth);
+  bool DrawGlass(const CRect& rect, float alpha, float clear, float depth);
 
   //! True while a skin shows glass, and a little longer: the frame must be drawn into a texture then.
   bool IsGlassInUse() const;
